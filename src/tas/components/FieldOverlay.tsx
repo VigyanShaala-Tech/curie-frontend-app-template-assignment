@@ -7,24 +7,19 @@
 import React from 'react';
 import { useTasStore } from '../store/tasStore';
 import { resolveFieldLayout, fieldTextStyle } from '../utils/fieldLayout';
-import { fieldPaintScale, getEngineMinFontSize, resolveFittingFontSize } from '../utils/textFitsInField';
 import type { FormField, FieldPosition } from '../types';
 
 interface FieldOverlayProps {
   field: FormField;
   position: FieldPosition;
   isSelected: boolean;
-  imageWidth?: number;
-  imageHeight?: number;
-  offsetX?: number;
-  offsetY?: number;
   actualImageWidth: number;
   actualImageHeight: number;
   isReadOnly?: boolean;
+  formDataOverride?: Record<string, string>;
 }
 
-const CAPACITY_WARNING =
-  'This field has reached its maximum capacity.';
+const CAPACITY_WARNING = 'This field has reached its maximum capacity.';
 
 export const FieldOverlay: React.FC<FieldOverlayProps> = ({
   field,
@@ -33,61 +28,63 @@ export const FieldOverlay: React.FC<FieldOverlayProps> = ({
   actualImageWidth,
   actualImageHeight,
   isReadOnly = false,
+  formDataOverride,
 }) => {
   const {
-    openFieldEditor, formData, isMobile, submission, fieldCapacityFull,
-    editorDraft, isFieldEditorOpen,
+    openFieldEditor, formData, isMobile, fieldCapacityFull,
   } = useTasStore();
 
   const layout = resolveFieldLayout(field, position, actualImageWidth, actualImageHeight);
-  const committedValue = formData[field.id] ?? '';
-  const fieldValue = isFieldEditorOpen && editorDraft?.fieldId === field.id
-    ? editorDraft.value
-    : committedValue;
-  const displayFontSize = resolveFittingFontSize(fieldValue, layout);
-  const engineMin = getEngineMinFontSize();
-  const paintScale = fieldPaintScale(displayFontSize, engineMin);
-  const needsScale = paintScale < 1;
+  const fieldValue = (formDataOverride ?? formData)[field.id] ?? '';
   const hasValue = fieldValue.trim().length > 0;
-  const isSubmitted = submission?.status === 'submitted';
-  const isInactive = isReadOnly || isSubmitted;
+  const isInactive = isReadOnly;
   const isCapacityFull = Boolean(fieldCapacityFull[field.id]);
 
   const handleClick = (e: React.MouseEvent) => {
     e.stopPropagation();
-    if (!isInactive) openFieldEditor(field.id);
+    if (!isInactive) { openFieldEditor(field.id); }
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (!isInactive && (e.key === 'Enter' || e.key === ' ')) {
+      e.preventDefault();
+      openFieldEditor(field.id);
+    }
   };
 
   const isEmptyPlaceholder = !isInactive && !isSelected && !hasValue;
 
-  const borderColor = isInactive
-    ? 'transparent'
-    : isSelected
-    ? '#3b82f6'
-    : hasValue
-    ? '#22c55e'
-    : '#d1d5db';
+  let borderColor = '#d1d5db';
+  if (isInactive) {
+    borderColor = 'transparent';
+  } else if (isSelected) {
+    borderColor = '#3b82f6';
+  } else if (hasValue) {
+    borderColor = '#22c55e';
+  }
 
   const borderWidth = isEmptyPlaceholder ? 1 : 2;
   const borderStyle = isEmptyPlaceholder ? 'dashed' : 'solid';
 
-  const bgColor = isInactive
-    ? 'transparent'
-    : isSelected
-    ? 'rgba(59,130,246,0.1)'
-    : hasValue
-    ? 'rgba(34,197,94,0.08)'
-    : 'rgba(255,255,255,0.15)';
+  let bgColor = 'rgba(255,255,255,0.15)';
+  if (isInactive) {
+    bgColor = 'transparent';
+  } else if (isSelected) {
+    bgColor = 'rgba(59,130,246,0.1)';
+  } else if (hasValue) {
+    bgColor = 'rgba(34,197,94,0.08)';
+  }
 
-  const textStyles = fieldTextStyle(
-    needsScale
-      ? { ...layout, fontSize: engineMin, padding: layout.padding / paintScale }
-      : { ...layout, fontSize: displayFontSize },
-  );
+  const textStyles = fieldTextStyle(layout);
 
   return (
     <div
       onClick={handleClick}
+      onKeyDown={handleKeyDown}
+      role="button"
+      tabIndex={isInactive ? -1 : 0}
+      aria-disabled={isInactive}
+      aria-label={isInactive ? undefined : `Edit ${field.label}`}
       style={{
         position: 'absolute',
         left: `${position.x}%`,
@@ -156,45 +153,18 @@ export const FieldOverlay: React.FC<FieldOverlayProps> = ({
         </span>
       )}
 
-      {/* Value preview. Below the engine floor, lay out at the floor and scale
-          so WebView still paints the fitted size. At or above the floor this
-          stays a single font-size, matching desktop. */}
-      {hasValue && !needsScale && (
+      {/* Value preview */}
+      {hasValue && (
         <div
           style={{
             position: 'absolute',
             inset: 0,
             overflow: 'hidden',
             ...textStyles,
-            WebkitTextFillColor: '#111827',
             // padding already in textStyles; inset:0 + box padding matches PDF inset
           }}
         >
           {fieldValue}
-        </div>
-      )}
-      {hasValue && needsScale && (
-        <div
-          style={{
-            position: 'absolute',
-            inset: 0,
-            overflow: 'hidden',
-          }}
-        >
-          <div
-            style={{
-              width: `${100 / paintScale}%`,
-              height: `${100 / paintScale}%`,
-              transform: `scale(${paintScale})`,
-              transformOrigin: 'top left',
-              ...textStyles,
-              WebkitTextFillColor: '#111827',
-              WebkitTextSizeAdjust: '100%',
-              textSizeAdjust: '100%',
-            }}
-          >
-            {fieldValue}
-          </div>
         </div>
       )}
     </div>
