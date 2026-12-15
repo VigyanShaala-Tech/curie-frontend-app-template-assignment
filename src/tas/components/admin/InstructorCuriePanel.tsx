@@ -1,7 +1,6 @@
 import React from 'react';
 import { Badge } from '@openedx/paragon';
 import {
-  GATE_OVERALL_LABEL,
   INSTRUCTOR_FAILED_RECOVERY_COPY,
   INSTRUCTOR_HUMAN_OWNS_COPY,
   INSTRUCTOR_AWAITING_APPROVAL_COPY,
@@ -10,11 +9,13 @@ import {
   INSTRUCTOR_SLOW_PENDING_COPY,
   fieldScoreOutOfTen,
   formatScoreOutOfTen,
+  gateOverallLabel,
   type InstructorCuriePresentation,
   type StaffCurieReviewLike,
 } from '../../utils/instructorCurieUi';
 import {
   COMBINED_REFLECTION_LABEL,
+  REVIEW_COMPONENT_LABELS,
   isCombinedReflectionFeedback,
   wholeStarCount,
 } from '../../utils/curieReview';
@@ -59,7 +60,7 @@ export const InstructorCuriePanel: React.FC<Props> = ({
   const fieldEntryLabel = (fieldId: string) => (
     combinedReflection && fieldId === 'reflection'
       ? COMBINED_REFLECTION_LABEL
-      : templateFields[fieldId] ?? fieldId
+      : REVIEW_COMPONENT_LABELS[fieldId] ?? templateFields[fieldId] ?? fieldId
   );
   const scoredFields = fieldEntries.filter((entry) => fieldScoreOutOfTen(entry) != null);
   const derivedCriterionWise = (() => {
@@ -138,15 +139,17 @@ export const InstructorCuriePanel: React.FC<Props> = ({
             )}
           </div>
 
-          <div data-testid="curie-gate-summary">
-            <p className="small font-weight-bold text-muted text-uppercase mb-1" style={{ letterSpacing: '0.04em' }}>
-              Gate
-            </p>
-            <ScoreRow
-              label={GATE_OVERALL_LABEL}
-              value={formatScoreOutOfTen(review?.gate_score ?? derivedGateScore)}
-            />
-          </div>
+          {(review?.gate_score ?? derivedGateScore) != null && (
+            <div data-testid="curie-gate-summary">
+              <p className="small font-weight-bold text-muted text-uppercase mb-1" style={{ letterSpacing: '0.04em' }}>
+                Gate
+              </p>
+              <ScoreRow
+                label={gateOverallLabel(fieldEntries)}
+                value={formatScoreOutOfTen(review?.gate_score ?? derivedGateScore)}
+              />
+            </div>
+          )}
 
           {scoredFields.length === 0 ? (
             <p className="small text-muted mt-2 mb-0">

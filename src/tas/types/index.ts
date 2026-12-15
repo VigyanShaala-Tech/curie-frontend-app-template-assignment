@@ -105,6 +105,7 @@ export interface BlockTemplatesResponse {
   usage_key: string;
   course_id: string;
   templates: TemplateBlockItem[];
+  resumeBuilderLaunchUrl?: string;
 }
 
 // ─── Submissions (tas_submissions) ────────────────────────────────────────────
@@ -218,6 +219,7 @@ export interface Submission {
   is_slow_pending?: boolean;
   submission_attempt_count?: number;
   at_max_attempts?: boolean;
+  reattempt_baseline?: Record<string, string> | null;
   created_at: string;
   updated_at: string;
 }

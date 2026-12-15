@@ -51,7 +51,7 @@ describe('PdfPoller', () => {
       />,
     );
 
-    await userEvent.click(screen.getByRole('button', { name: '↓ Download PDF' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Download PDF' }));
     expect(downloadPdf).toHaveBeenCalledWith(
       'https://example.test/submission.pdf',
       'submission_v3.pdf',

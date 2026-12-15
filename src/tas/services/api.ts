@@ -126,6 +126,7 @@ function mapSubmission(raw: any): Submission {
     is_slow_pending: Boolean(raw.is_slow_pending),
     submission_attempt_count: raw.submission_attempt_count ?? 0,
     at_max_attempts: Boolean(raw.at_max_attempts),
+    reattempt_baseline: raw.reattempt_baseline ?? null,
     created_at: raw.created_at ?? '',
     updated_at: raw.updated_at ?? '',
   };
@@ -311,6 +312,9 @@ export const blockTemplatesApi = {
       usage_key: data.usage_key,
       course_id: data.course_id,
       templates: Array.isArray(item) ? item : [item],
+      resumeBuilderLaunchUrl: /^\/tas\/resume-builder\/\d+\/launch\/$/.test(data.resume_builder_launch_path)
+        ? `${getConfig().LMS_BASE_URL}${data.resume_builder_launch_path}`
+        : undefined,
     };
   },
 };

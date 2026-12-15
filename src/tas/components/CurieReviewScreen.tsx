@@ -16,6 +16,7 @@ import { CurieReviewPending } from './CurieReviewPending';
 import { CurieStarRating } from './CurieStarRating';
 import { AssignmentForm } from './AssignmentForm';
 import { PdfPoller } from './PdfPoller';
+import { answersUnchanged, UNCHANGED_REATTEMPT_MESSAGE } from '../utils/activeFields';
 import {
   CAP_REACHED_MESSAGE,
   HISTORICAL_FAILED_COPY,
@@ -26,6 +27,7 @@ import type { DisplayState } from '../lifecycle/deriveLifecycle';
 import type {
   LearnerCurieReview,
   Submission,
+  SubmissionVersion,
   Template,
 } from '../types';
 
@@ -49,6 +51,7 @@ interface Props {
   historical?: boolean;
   attemptNumber?: number | null;
   submission?: Submission | null;
+  submittedVersion?: SubmissionVersion;
   onBack: () => void;
   onRequestSubmit: (formData: Record<string, string>) => void;
   onEditAssignment?: () => void;
@@ -72,6 +75,7 @@ export const CurieReviewScreen: React.FC<Props> = ({
   historical = false,
   attemptNumber,
   submission,
+  submittedVersion,
   onBack,
   onRequestSubmit,
   onEditAssignment,
@@ -131,6 +135,12 @@ export const CurieReviewScreen: React.FC<Props> = ({
     review?.star_rating != null && orderedFeedback.length > 0,
   );
   const allowReattempt = !historical && canReattempt && !atMaxAttempts;
+  const unchangedDraft = rejected && answersUnchanged(draft, submission?.reattempt_baseline ?? formData);
+  const submitDraft = () => {
+    if (allowReattempt && !isSaving && !unchangedDraft) {
+      onRequestSubmit(draft);
+    }
+  };
   const showCap = !historical && (rejected || liveFailed) && atMaxAttempts;
   const historyHref = `/submission/${encodeURIComponent(usageKey)}/history`;
 
@@ -230,24 +240,32 @@ export const CurieReviewScreen: React.FC<Props> = ({
   let leftActions: React.ReactNode = null;
   if (editing) {
     leftActions = (
-      <div className="curie-edit-form-buttons">
-        <button
-          type="button"
-          className="curie-edit-cancel"
-          onClick={cancelEdit}
-          disabled={isSaving}
-        >
-          Cancel
-        </button>
-        <button
-          type="button"
-          className="curie-edit-submit"
-          onClick={() => onRequestSubmit(draft)}
-          disabled={isSaving}
-        >
-          {isSaving ? 'Submitting…' : 'Submit'}
-        </button>
-      </div>
+      <>
+        {unchangedDraft && (
+          <p className="tas-reattempt-warning" id="curie-reattempt-hint" role="status">
+            {UNCHANGED_REATTEMPT_MESSAGE}
+          </p>
+        )}
+        <div className="curie-edit-form-buttons">
+          <button
+            type="button"
+            className="curie-edit-cancel"
+            onClick={cancelEdit}
+            disabled={isSaving}
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            className="curie-edit-submit tas-submit-action"
+            onClick={submitDraft}
+            disabled={isSaving || unchangedDraft}
+            aria-describedby={unchangedDraft ? 'curie-reattempt-hint' : undefined}
+          >
+            {isSaving ? 'Submitting…' : 'Submit'}
+          </button>
+        </div>
+      </>
     );
   } else if (showCap) {
     leftActions = (
@@ -317,6 +335,9 @@ export const CurieReviewScreen: React.FC<Props> = ({
         </div>
       </header>
 
+      {submittedVersion && <PdfPoller submittedVersion={submittedVersion} compact />}
+      {!historical && submission && <PdfPoller submissionOverride={submission} compact />}
+
       <div
         className="curie-mobile-tabs"
         role="tablist"
@@ -353,7 +374,7 @@ export const CurieReviewScreen: React.FC<Props> = ({
                   className="curie-edit-form"
                   onSubmit={(event) => {
                     event.preventDefault();
-                    onRequestSubmit(draft);
+                    submitDraft();
                   }}
                 >
                   <AssignmentForm
@@ -390,9 +411,6 @@ export const CurieReviewScreen: React.FC<Props> = ({
             </div>
             {(allowReattempt || showCap) && (
               <div className="curie-left-actions">{leftActions}</div>
-            )}
-            {!historical && submission && (
-              <PdfPoller submissionOverride={submission} />
             )}
           </div>
         </div>

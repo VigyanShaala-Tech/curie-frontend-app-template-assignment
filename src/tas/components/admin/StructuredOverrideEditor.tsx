@@ -2,11 +2,12 @@ import React, { useMemo, useState } from 'react';
 import { Button, Form, Spinner } from '@openedx/paragon';
 import type { StructuredFeedback } from '../../types';
 import {
-  GATE_OVERALL_LABEL,
+  gateOverallLabel,
   type StaffCurieReviewLike,
 } from '../../utils/instructorCurieUi';
 import {
   COMBINED_REFLECTION_LABEL,
+  REVIEW_COMPONENT_LABELS,
   isCombinedReflectionFeedback,
 } from '../../utils/curieReview';
 
@@ -60,7 +61,7 @@ export const StructuredOverrideEditor: React.FC<Props> = ({
   const fieldLabel = (fieldId: string) => (
     combinedReflection && fieldId === 'reflection'
       ? COMBINED_REFLECTION_LABEL
-      : templateFields[fieldId] ?? fieldId
+      : REVIEW_COMPONENT_LABELS[fieldId] ?? templateFields[fieldId] ?? fieldId
   );
 
   const normalizedScores = (scores: EditableScore[]) => scores.map((item) => ({
@@ -75,8 +76,7 @@ export const StructuredOverrideEditor: React.FC<Props> = ({
       ...fields.flatMap((field) => field.criterion_scores),
     ];
     if (
-      gateScores.length === 0
-      || fields.length === 0
+      fields.length === 0
       || allScores.some((item) => (
         item.score.trim() === ''
         || !Number.isFinite(Number(item.score))
@@ -132,8 +132,12 @@ export const StructuredOverrideEditor: React.FC<Props> = ({
 
   return (
     <div data-testid="structured-override-editor">
-      <h3 className="h6">{GATE_OVERALL_LABEL}</h3>
-      {scoreInputs(gateScores, setGateScores)}
+      {gateScores.length > 0 && (
+        <>
+          <h3 className="h6">{gateOverallLabel(fields)}</h3>
+          {scoreInputs(gateScores, setGateScores)}
+        </>
+      )}
 
       {fields.map((field, fieldIndex) => (
         <div className="border rounded p-3 mb-3" key={field.field_id}>

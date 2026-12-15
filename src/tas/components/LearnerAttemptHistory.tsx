@@ -1,6 +1,7 @@
 import React from 'react';
 import type { SubmissionVersion } from '../types';
 import { historyRowStatus, wholeStarCount } from '../utils/curieReview';
+import { downloadPdf } from '../utils/downloadPdf';
 
 interface Props {
   versions: SubmissionVersion[];
@@ -30,7 +31,7 @@ export const LearnerAttemptHistory: React.FC<Props> = ({
             <th>Submitted</th>
             <th>Status</th>
             <th>Rating</th>
-            <th>Action</th>
+            <th>Actions</th>
           </tr>
         </thead>
         <tbody>
@@ -38,6 +39,7 @@ export const LearnerAttemptHistory: React.FC<Props> = ({
             const attempt = version.attempt_number ?? versions.length - index;
             const stars = wholeStarCount(version.star_rating);
             const openable = canOpenFeedback(version);
+            const pdfUrl = version.pdf_url || version.download_url;
             return (
               <tr key={version.version_number}>
                 <td data-label="Attempt">{`Attempt ${attempt}`}</td>
@@ -64,16 +66,37 @@ export const LearnerAttemptHistory: React.FC<Props> = ({
                   )}
                 </td>
                 <td>
-                  <button
-                    type="button"
-                    className="curie-history-view-btn"
-                    disabled={!openable}
-                    onClick={() => onViewFeedback(version)}
-                  >
-                    {version.awaiting_instructor_approval
-                      ? 'View Review Status'
-                      : 'View Detailed Feedback'}
-                  </button>
+                  <div className="d-flex flex-wrap">
+                    <button
+                      type="button"
+                      className="curie-history-view-btn mr-2 mb-1"
+                      disabled={!openable}
+                      onClick={() => onViewFeedback(version)}
+                    >
+                      {version.awaiting_instructor_approval
+                        ? 'View Review Status'
+                        : 'View Detailed Feedback'}
+                    </button>
+                    {pdfUrl && (
+                      <>
+                        <a
+                          className="tas-pdf-button mr-2 mb-1"
+                          href={pdfUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          View PDF
+                        </a>
+                        <button
+                          type="button"
+                          className="tas-pdf-button tas-pdf-button--primary mb-1"
+                          onClick={() => { void downloadPdf(pdfUrl, `submission_v${version.version_number}.pdf`); }}
+                        >
+                          Download PDF
+                        </button>
+                      </>
+                    )}
+                  </div>
                 </td>
               </tr>
             );

@@ -17,6 +17,44 @@ export const COMBINED_REFLECTION_LABEL = (
   'Reflection: Broader Contribution & Personal Development'
 );
 
+export const PLANNER_ALIGNMENT_FIELD_ID = 'cp-cross-goal-alignment';
+export const EXPLORATION_PROGRESSION_FIELD_ID = 'ce-progression-coherence';
+
+const PLANNER_GOAL_LABELS = {
+  role: 'Career Goal Statement',
+  'reflection-answer': 'Long-Run Priority Reflection',
+  roles: 'Roles, Programs & Opportunities',
+  organisations: 'Companies, Organisations, Universities & Programs',
+  skills: 'Skills I Have vs. Need to Learn',
+  'mentors-answer': 'Alumni / Mentor',
+};
+
+export const REVIEW_COMPONENT_LABELS: Readonly<Record<string, string>> = {
+  'cv-goal-a-name': 'Career Goal A',
+  'cv-goal-b-name': 'Career Goal B',
+  'cv-a-progress-indicators': 'Goal A: Progress Indicators',
+  'cv-b-progress-indicators': 'Goal B: Progress Indicators',
+  'cv-a-milestone-progression': 'Goal A: Milestone Progression Logic',
+  'cv-b-milestone-progression': 'Goal B: Milestone Progression Logic',
+  ...Object.fromEntries(['A', 'B'].flatMap((goal) => (
+    Object.entries(PLANNER_GOAL_LABELS).map(([row, label]) => (
+      [`cp-${goal}-${row}`, `${label} (Goal ${goal})`]
+    ))
+  ))),
+  [PLANNER_ALIGNMENT_FIELD_ID]: 'Cross-Goal Alignment',
+  'cp-overall-coherence': 'Overall Coherence & Completeness',
+  'ce-subject': 'Subject Area of Interest',
+  'ce-career1-name': 'Career 1 Name & Problem You Solve',
+  'ce-career1-job-examples': 'Career 1 Job Examples',
+  'ce-career2-name': 'Career 2 Name & Problem You Solve',
+  'ce-career2-job-examples': 'Career 2 Job Examples',
+  'ce-common-answer': 'Common Thread',
+  'ce-stage1-title': 'Stage 1 (0–2 years)',
+  'ce-stage2-title': 'Stage 2 (3–5 years)',
+  'ce-stage3-title': 'Stage 3 (6–8 years)',
+  [EXPLORATION_PROGRESSION_FIELD_ID]: 'Overall Progression Logic & Coherence',
+};
+
 const CONTRIBUTION_FIELD_ID = 'contribution';
 const REFLECTION_FIELD_ID = 'reflection';
 
@@ -50,7 +88,7 @@ export function feedbackFieldLabel(
   ) {
     return COMBINED_REFLECTION_LABEL;
   }
-  return fieldLabel(fields, fieldId);
+  return REVIEW_COMPONENT_LABELS[fieldId] ?? fieldLabel(fields, fieldId);
 }
 
 export function feedbackAnchorFieldIds(
@@ -63,6 +101,19 @@ export function feedbackAnchorFieldIds(
     && isCombinedReflectionFeedback((fields ?? []).map((field) => field.id), feedback)
   ) {
     return [CONTRIBUTION_FIELD_ID, REFLECTION_FIELD_ID];
+  }
+  const plannerGoal = /^cp-([AB])-(role|skills)$/.exec(fieldId);
+  if (plannerGoal) {
+    const [, goal, row] = plannerGoal;
+    const anchors = row === 'role'
+      ? ['subject', 'role', 'workplace', 'impact']
+      : ['hard-have', 'hard-need', 'soft-have', 'soft-need'];
+    return anchors.map((anchor) => `cp-${goal}-${anchor}`);
+  }
+  const explorationCareer = /^ce-career([12])-job-examples$/.exec(fieldId);
+  if (explorationCareer) {
+    const [, career] = explorationCareer;
+    return [1, 2, 3].map((job) => `ce-c${career}-r${job}-title`);
   }
   return [fieldId];
 }
@@ -77,6 +128,13 @@ export function orderFieldFeedback(
 ): CurieFieldFeedback[] {
   const items = feedback ?? [];
   if (!fields?.length) {
+    return items.slice();
+  }
+
+  if (items.some((entry) => (
+    entry.field_id === 'cv-a-progress-indicators' || entry.field_id === PLANNER_ALIGNMENT_FIELD_ID
+    || entry.field_id === EXPLORATION_PROGRESSION_FIELD_ID
+  ))) {
     return items.slice();
   }
 

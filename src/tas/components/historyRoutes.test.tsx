@@ -41,6 +41,8 @@ describe('reload-safe history routes', () => {
       id: '9',
       status: 'approved',
       usage_key: usageKey,
+      pdf_url: '/media/latest.pdf',
+      version_number: 5,
     });
     loadAssignedTemplate.mockResolvedValue({
       id: '1',
@@ -76,7 +78,7 @@ describe('reload-safe history routes', () => {
           feedback_unavailable_reason: null,
           feedback_status: 'approved',
           instructor_comment: '',
-          pdf_url: null,
+          pdf_url: '/media/submission_v4.pdf',
           download_url: null,
           curie_review_status: 'ready',
           feedback_source: 'curie',
@@ -119,6 +121,8 @@ describe('reload-safe history routes', () => {
     expect(await screen.findByText('Submission History')).toBeTruthy();
     expect(await screen.findByText('Attempt 1')).toBeTruthy();
     expect(await screen.findByText('View Detailed Feedback')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'View PDF' }).getAttribute('href')).toBe('/media/submission_v4.pdf');
+    expect(screen.getByRole('button', { name: 'Download PDF' }).hasAttribute('disabled')).toBe(false);
   });
 
   it('offers a status view while completed feedback awaits instructor review', async () => {
@@ -182,6 +186,8 @@ describe('reload-safe history routes', () => {
       expect(submissionsApi.getCurieReview).toHaveBeenCalledWith('9', 4);
     });
     expect(await screen.findByText(/Strong SWOT/)).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'View PDF' }).getAttribute('href')).toBe('/media/submission_v4.pdf');
+    expect(screen.getByRole('button', { name: 'Download PDF' })).toBeTruthy();
   });
 
   it('renders legacy human historical feedback when the CURIE review is absent', async () => {
@@ -197,7 +203,7 @@ describe('reload-safe history routes', () => {
           feedback_status: 'approved',
           instructor_comment: 'Graded by the instructor.',
           pdf_url: null,
-          download_url: null,
+          download_url: '/media/legacy-v3.pdf',
           curie_review_status: null,
           feedback_source: 'human',
           verdict: null,
@@ -226,6 +232,7 @@ describe('reload-safe history routes', () => {
     );
 
     expect(await screen.findByText(/Graded by the instructor/)).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'View PDF' }).getAttribute('href')).toBe('/media/legacy-v3.pdf');
     expect(submissionsApi.getCurieReview).not.toHaveBeenCalled();
   });
 

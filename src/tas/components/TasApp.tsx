@@ -32,7 +32,9 @@ import { usePendingReviewPolling } from '../hooks/usePendingReviewPolling';
 import { submissionsApi, formatApiError } from '../services/api';
 import { deriveLifecycle } from '../lifecycle/deriveLifecycle';
 import { navigateBackToAssignment } from '../utils/navigateBackToAssignment';
-import { getActiveFields, isFieldEmpty } from '../utils/activeFields';
+import {
+  answersUnchanged, getActiveFields, isFieldEmpty, UNCHANGED_REATTEMPT_MESSAGE,
+} from '../utils/activeFields';
 import {
   resolveFieldLayout,
   FIELD_TEXT_FONT_FAMILY,
@@ -44,8 +46,6 @@ import type {
   LearnerCurieReview,
   SubmissionVersion,
 } from '../types';
-
-const SUBMIT_GREEN = '#69AB4A';
 
 export const TasApp: React.FC = () => {
   const {
@@ -412,6 +412,11 @@ export const TasApp: React.FC = () => {
     }, 60_000);
   }, [selectedTemplate, formData, isMobile]);
 
+  const reattemptBaseline = submission?.reattempt_baseline
+    ?? (lifecycle.displayState === 'curie_rejected' ? submission?.form_data : null);
+  const unchangedReattempt = Boolean(reattemptBaseline && answersUnchanged(formData, reattemptBaseline));
+  const submitDisabled = isSaving || !submission || unchangedReattempt;
+
   // ── Submit handler ─────────────────────────────────────────────────────────
   const clampFormDataForSubmit = useCallback(
     (data: Record<string, string>) => {
@@ -474,6 +479,10 @@ export const TasApp: React.FC = () => {
           );
           return;
         }
+        if (reattemptBaseline && answersUnchanged(clampedData, reattemptBaseline)) {
+          alert(UNCHANGED_REATTEMPT_MESSAGE);
+          return;
+        }
         if (capacityPlan.nextFormData) {
           setFormData(capacityPlan.nextFormData);
         }
@@ -524,6 +533,7 @@ export const TasApp: React.FC = () => {
       setSubmission,
       setFormData,
       clampFormDataForSubmit,
+      reattemptBaseline,
       lifecycle.canSubmit,
       lifecycle.canReattempt,
     ],
@@ -537,7 +547,7 @@ export const TasApp: React.FC = () => {
 
       const sourceData = answers ?? formData;
       const canGo = lifecycle.canSubmit || lifecycle.canReattempt;
-      if (!submission || !canGo) {
+      if (!submission || !canGo || (reattemptBaseline && answersUnchanged(sourceData, reattemptBaseline))) {
         return;
       }
 
@@ -569,6 +579,7 @@ export const TasApp: React.FC = () => {
       submission,
       selectedTemplate,
       formData,
+      reattemptBaseline,
       lifecycle.canSubmit,
       lifecycle.canReattempt,
     ],
@@ -931,14 +942,11 @@ export const TasApp: React.FC = () => {
           {!isLocked && (
             <button
               type="button"
+              className="tas-submit-action"
               onClick={() => handleSubmit()}
-              disabled={isSaving || !submission}
-              style={{
-                ...btnBase,
-                background: SUBMIT_GREEN,
-                color: '#fff',
-                opacity: isSaving || !submission ? 0.5 : 1,
-              }}
+              disabled={submitDisabled}
+              aria-describedby={unchangedReattempt ? 'tas-reattempt-hint' : undefined}
+              style={{ ...btnBase, cursor: submitDisabled ? 'not-allowed' : 'pointer' }}
             >
               Submit
             </button>
@@ -964,6 +972,8 @@ export const TasApp: React.FC = () => {
         </div>
       </div>
 
+      {isLocked && <PdfPoller compact />}
+
       {/* Outer page — scrollable grey background */}
       <div
         className="tas-submission-page"
@@ -974,6 +984,11 @@ export const TasApp: React.FC = () => {
           padding: '24px',
         }}
       >
+        {!isLocked && unchangedReattempt && (
+          <p className="tas-reattempt-warning" id="tas-reattempt-hint" role="status">
+            {UNCHANGED_REATTEMPT_MESSAGE}
+          </p>
+        )}
         {!isLocked ? (
           <div className="assignment-workspace">
             {(!isMobile || !isPreviewMode) && (
@@ -1050,20 +1065,6 @@ export const TasApp: React.FC = () => {
           </div>
         )}
       </div>
-
-      {/* PDF / submission status banner */}
-      {isLocked && (
-        <div
-          style={{
-            flexShrink: 0,
-            padding: '0 16px 16px',
-            background: '#fff',
-            borderTop: '1px solid #e5e7eb',
-          }}
-        >
-          <PdfPoller />
-        </div>
-      )}
 
       <ModalDialog
         title="Clear Assignment?"

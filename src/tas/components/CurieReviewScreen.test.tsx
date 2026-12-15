@@ -465,6 +465,28 @@ describe('CurieReviewScreen', () => {
     expect(screen.getAllByText('One comment for both final reflections.')).toHaveLength(1);
   });
 
+  it('blocks an unchanged reattempt in edit and preview until an answer changes', async () => {
+    const onRequestSubmit = jest.fn();
+    renderScreen({ onRequestSubmit });
+    await userEvent.click(screen.getByRole('button', { name: 'Edit Assignment' }));
+    const submit = screen.getByRole<HTMLButtonElement>('button', { name: 'Submit' });
+    expect(submit.disabled).toBe(true);
+    const warning = screen.getByText('Change at least one answer before resubmitting.');
+    expect(warning.getAttribute('role')).toBe('status');
+    expect(submit.getAttribute('aria-describedby')).toBe(warning.id);
+    await userEvent.click(screen.getByRole('button', { name: 'Preview' }));
+    await userEvent.click(submit);
+    expect(onRequestSubmit).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    const goal = screen.getByLabelText('Goal');
+    await userEvent.type(goal, ' this year');
+    expect(submit.disabled).toBe(false);
+    await userEvent.clear(goal);
+    await userEvent.type(goal, 'Get better ');
+    expect(submit.disabled).toBe(true);
+  });
+
   it('previews unsaved edits and preserves them when returning to edit', async () => {
     const onRequestSubmit = jest.fn();
     renderScreen({ onRequestSubmit, isMobile: true });

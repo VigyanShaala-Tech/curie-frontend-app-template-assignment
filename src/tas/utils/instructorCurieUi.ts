@@ -1,4 +1,5 @@
 import type { CurieReviewStatus, FeedbackSource } from '../types';
+import { EXPLORATION_PROGRESSION_FIELD_ID, PLANNER_ALIGNMENT_FIELD_ID } from './curieReview';
 
 export const INSTRUCTOR_PENDING_COPY = 'CURIE is reviewing this submission. Manual grading is locked until the review finishes or times out. This page will update automatically.';
 
@@ -20,7 +21,14 @@ export const INSTRUCTOR_PUBLISH_CONFIRM = 'Approve and publish this CURIE feedba
 
 export const INSTRUCTOR_AWAITING_APPROVAL_COPY = 'CURIE has completed this review. Approve its feedback unchanged or manually override it.';
 
-export const GATE_OVERALL_LABEL = 'Overall SWOT Coherence & Alignment';
+export function gateOverallLabel(fields: ReadonlyArray<{ field_id: string }>): string {
+  if (fields.some((field) => field.field_id === EXPLORATION_PROGRESSION_FIELD_ID)) {
+    return 'Overall Career Exploration Coherence & Alignment';
+  }
+  return fields.some((field) => field.field_id === PLANNER_ALIGNMENT_FIELD_ID)
+    ? 'Overall Career Planner Coherence & Alignment'
+    : 'Overall SWOT Coherence & Alignment';
+}
 
 const FINALIZED_FEEDBACK = new Set(['approved', 'rejected']);
 

@@ -12,6 +12,7 @@ import {
 } from '../services/ownedSubmission';
 import { StudentFeedbackPanel } from './StudentFeedbackPanel';
 import { CurieReviewScreen } from './CurieReviewScreen';
+import { PdfPoller } from './PdfPoller';
 import type { DisplayState } from '../lifecycle/deriveLifecycle';
 import type {
   LearnerCurieReview,
@@ -243,6 +244,7 @@ export const HistoricalReviewPage: React.FC = () => {
           isSaving={false}
           isMobile={isMobile}
           historical
+          submittedVersion={versionSummary ?? undefined}
           attemptNumber={versionSummary?.attempt_number}
           onBack={() => navigate(historyHref)}
           onRequestSubmit={() => undefined}
@@ -250,18 +252,24 @@ export const HistoricalReviewPage: React.FC = () => {
         />
       )}
       {!loading && !error && !showCurie && (
-        <div style={{ padding: 24, maxWidth: 960, margin: '0 auto' }}>
-          <div style={{ marginBottom: 16 }}>
-            <Link to={historyHref}>← Back to history</Link>
-          </div>
-          {humanFeedback && <StudentFeedbackPanel feedback={humanFeedback} />}
-          {!review && !humanFeedback && submission && (
-            <div>
-              No CURIE review is stored for this attempt. Legacy human feedback
-              remains on the assignment page.
+        <>
+          <header className="curie-review-header">
+            <Link className="curie-mfe-back" to={historyHref}>← Back to history</Link>
+            <h2>{template?.name ?? 'Submission review'}</h2>
+          </header>
+          {versionSummary && <PdfPoller submittedVersion={versionSummary} compact />}
+          <div className="flex-grow-1 overflow-auto">
+            <div style={{ padding: 24, maxWidth: 960, margin: '0 auto' }}>
+              {humanFeedback && <StudentFeedbackPanel feedback={humanFeedback} />}
+              {!review && !humanFeedback && submission && (
+                <div>
+                  No CURIE review is stored for this attempt. Legacy human feedback
+                  remains on the assignment page.
+                </div>
+              )}
             </div>
-          )}
-        </div>
+          </div>
+        </>
       )}
     </div>
   );

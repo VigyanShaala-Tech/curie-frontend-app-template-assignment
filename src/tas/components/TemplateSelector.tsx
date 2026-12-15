@@ -40,6 +40,7 @@ export const TemplateSelector: React.FC = () => {
   });
 
   const blockData = blockQuery.data;
+  const resumeBuilderLaunchUrl = blockData?.resumeBuilderLaunchUrl;
   const rawItems = blockData?.templates;
   // Backend returns a single object or array — normalise to array
   const blockItems: TemplateBlockItem[] = rawItems
@@ -47,8 +48,15 @@ export const TemplateSelector: React.FC = () => {
     : [];
   const useBlockItems = blockItems.length > 0;
 
+  useEffect(() => {
+    if (resumeBuilderLaunchUrl) {
+      window.location.replace(resumeBuilderLaunchUrl);
+    }
+  }, [resumeBuilderLaunchUrl]);
+
   // Auto-select when exactly one template is assigned to this block
   useEffect(() => {
+    if (resumeBuilderLaunchUrl) { return; }
     if (autoSelectFired.current) return;
     if (!useBlockItems || blockItems.length !== 1) return;
     if (submission) return;
@@ -75,10 +83,14 @@ export const TemplateSelector: React.FC = () => {
         console.error('Failed to load template', err);
       });
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [useBlockItems, blockItems.length, submission]);
+  }, [useBlockItems, blockItems.length, submission, resumeBuilderLaunchUrl]);
 
   const isLoading = blockQuery.isLoading || (blockQuery.isError && publicQuery.isLoading);
   const error = blockQuery.isError && publicQuery.isError ? publicQuery.error : null;
+
+  if (resumeBuilderLaunchUrl) {
+    return <a href={resumeBuilderLaunchUrl}>Open Resume Builder</a>;
+  }
 
   if (isLoading) {
     return (
