@@ -208,6 +208,7 @@ export const TemplateCanvas: React.FC<Props> = ({
                   borderRadius: 4,
                   overflow: 'hidden',
                   background: '#fff',
+                  colorScheme: 'only light',
                 }}
               >
                 {template.image_url ? (

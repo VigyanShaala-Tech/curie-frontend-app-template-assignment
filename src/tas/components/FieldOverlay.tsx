@@ -32,11 +32,14 @@ export const FieldOverlay: React.FC<FieldOverlayProps> = ({
   formDataOverride,
 }) => {
   const {
-    openFieldEditor, formData, isMobile, fieldCapacityFull,
+    openFieldEditor, formData, isMobile, fieldCapacityFull, editorDraft, isFieldEditorOpen,
   } = useTasStore();
 
   const layout = resolveFieldLayout(field, position, actualImageWidth, actualImageHeight);
-  const fieldValue = (formDataOverride ?? formData)[field.id] ?? '';
+  const committedValue = (formDataOverride ?? formData)[field.id] ?? '';
+  const previewEditorDraft = !isReadOnly && !formDataOverride
+    && isFieldEditorOpen && editorDraft?.fieldId === field.id;
+  const fieldValue = previewEditorDraft ? editorDraft.value : committedValue;
   const hasValue = fieldValue.trim().length > 0;
   const isInactive = isReadOnly;
   const isCapacityFull = Boolean(fieldCapacityFull[field.id]);

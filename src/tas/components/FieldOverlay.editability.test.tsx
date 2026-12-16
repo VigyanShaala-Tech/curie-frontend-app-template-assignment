@@ -40,6 +40,8 @@ describe('FieldOverlay editability', () => {
       openFieldEditor,
       formData: { goal: 'text' },
       fieldCapacityFull: {},
+      editorDraft: null,
+      isFieldEditorOpen: false,
       isMobile: false,
       submission: submitted,
     } as any);
@@ -58,6 +60,26 @@ describe('FieldOverlay editability', () => {
     );
     await userEvent.click(screen.getByText('text'));
     expect(openFieldEditor).toHaveBeenCalledWith('goal');
+  });
+
+  it('shows the active editor draft while keeping read-only snapshots isolated', () => {
+    useTasStore.setState({
+      isFieldEditorOpen: true,
+      editorDraft: { fieldId: 'goal', value: 'unsaved draft' },
+    });
+    const props = {
+      field,
+      position,
+      isSelected: false,
+      actualImageWidth: 800,
+      actualImageHeight: 1000,
+    };
+    const view = render(<FieldOverlay {...props} />);
+    expect(screen.getByText('unsaved draft')).toBeTruthy();
+
+    view.rerender(<FieldOverlay {...props} isReadOnly formDataOverride={{ goal: 'saved snapshot' }} />);
+    expect(screen.getByText('saved snapshot')).toBeTruthy();
+    expect(screen.queryByText('unsaved draft')).toBeNull();
   });
 
   it('stays inactive when the lifecycle passes read-only', async () => {
