@@ -90,7 +90,7 @@ export const LearnerAttemptHistory: React.FC<Props> = ({
                         <button
                           type="button"
                           className="tas-pdf-button tas-pdf-button--primary mb-1"
-                          onClick={() => { void downloadPdf(pdfUrl, `submission_v${version.version_number}.pdf`); }}
+                          onClick={() => { downloadPdf(pdfUrl, `submission_v${version.version_number}.pdf`); }}
                         >
                           Download PDF
                         </button>

@@ -60,6 +60,7 @@ export const PredefinedFeedbackMultiSelect: React.FC<Props> = ({
             orderedSelected.map((feedback) => (
               <span
                 key={`${controlId}-chip-${feedback}`}
+                role="presentation"
                 className="tas-feedback-multiselect__chip"
                 onClick={(event) => event.stopPropagation()}
                 onKeyDown={(event) => event.stopPropagation()}

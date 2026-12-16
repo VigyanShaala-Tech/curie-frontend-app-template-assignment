@@ -219,9 +219,7 @@ export const AssignmentForm: React.FC<Props> = ({
           template.image_width || 794,
           template.image_height || 1123,
         );
-        const result = applyTextCandidate(
-          values[field.id] ?? '', next, layout, textFitsAtMinimumFont,
-        );
+        const result = applyTextCandidate(values[field.id] ?? '', next, layout, textFitsAtMinimumFont);
         next = result.value;
         full = full || result.capacityFull;
       }

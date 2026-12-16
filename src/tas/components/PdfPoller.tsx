@@ -84,7 +84,7 @@ export const PdfPoller: React.FC<Props> = ({ submissionOverride, submittedVersio
       <button
         type="button"
         className="tas-pdf-button tas-pdf-button--primary"
-        onClick={() => { void downloadPdf(pdfUrl, filename); }}
+        onClick={() => { downloadPdf(pdfUrl, filename); }}
       >
         Download PDF
       </button>
