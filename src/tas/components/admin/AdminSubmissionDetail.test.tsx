@@ -13,6 +13,7 @@ import {
 } from '../../utils/instructorCurieUi';
 
 jest.mock('../../services/api', () => ({
+  formatApiError: jest.requireActual('../../services/api').formatApiError,
   adminSubmissionsApi: {
     get: jest.fn(),
     getRubrics: jest.fn(),
@@ -269,6 +270,16 @@ describe('AdminSubmissionDetail CURIE instructor UI', () => {
     expect(submitMock).not.toHaveBeenCalled();
   });
 
+  it('shows the server error when approval fails', async () => {
+    getMock.mockResolvedValue(baseSubmission({ curie_review: heldReview }));
+    publishMock.mockRejectedValueOnce({ response: { data: { detail: 'Feedback is already owned by an instructor.' } } });
+    renderDetail();
+
+    await userEvent.click(await screen.findByRole('button', { name: INSTRUCTOR_PUBLISH_ACTION }));
+
+    expect(await screen.findByText('Feedback is already owned by an instructor.')).toBeTruthy();
+  });
+
   it('does not publish when CURIE feedback approval is cancelled', async () => {
     (window.confirm as jest.Mock).mockReturnValue(false);
     getMock.mockImplementation(() => Promise.resolve().then(() => baseSubmission({
@@ -303,6 +314,19 @@ describe('AdminSubmissionDetail CURIE instructor UI', () => {
       }));
     });
     expect(publishMock).not.toHaveBeenCalled();
+    expect(await screen.findByText('Feedback saved.')).toBeTruthy();
+  });
+
+  it('shows the error and preserves the structured editor when an override fails', async () => {
+    getMock.mockResolvedValue(baseSubmission({ curie_review: heldReview }));
+    submitMock.mockRejectedValueOnce({ response: { data: { detail: 'This review has changed.' } } });
+    renderDetail();
+
+    await userEvent.click(await screen.findByRole('button', { name: INSTRUCTOR_OVERRIDE_ACTION }));
+    await userEvent.click(screen.getByRole('button', { name: 'Reattempt' }));
+
+    expect(await screen.findByText('This review has changed.')).toBeTruthy();
+    expect(screen.getByDisplayValue('Clear enough.')).toBeTruthy();
   });
 
   it.each(['approved', 'rejected'] as const)(

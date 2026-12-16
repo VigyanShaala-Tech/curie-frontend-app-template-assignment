@@ -28,6 +28,7 @@ export interface NavigateBackOptions {
    * Ignored when falling back to jump_to (full page navigation).
    */
   extraHistoryEntries?: number;
+  preferCourseLink?: boolean;
 }
 
 /** Navigate back to the LMS assignment block (history first, jump_to fallback). */
@@ -37,7 +38,8 @@ export function navigateBackToAssignment(
 ): void {
   const steps = 1 + (options?.extraHistoryEntries ?? 0);
 
-  if (canUseBrowserHistoryBack()) {
+  const returnedFromHistory = window.history.state?.usr?.fromSubmissionHistory === true;
+  if (!options?.preferCourseLink && !returnedFromHistory && canUseBrowserHistoryBack()) {
     window.history.go(-steps);
     return;
   }

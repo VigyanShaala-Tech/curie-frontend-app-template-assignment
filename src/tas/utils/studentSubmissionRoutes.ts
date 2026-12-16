@@ -1,5 +1,7 @@
 import { matchPath } from 'react-router-dom';
 
+export const ASSIGNMENT_RETURN_FROM_HISTORY = { fromSubmissionHistory: true };
+
 const STUDENT_SUBMISSION_PATHS = [
   '/submission/:usageKey',
   '/submission/:usageKey/history',

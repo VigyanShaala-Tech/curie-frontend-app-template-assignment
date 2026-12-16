@@ -7,6 +7,7 @@
 import React from 'react';
 import { useTasStore } from '../store/tasStore';
 import { resolveFieldLayout, fieldTextStyle } from '../utils/fieldLayout';
+import { fieldPaintScale, getEngineMinFontSize, resolveFittingFontSize } from '../utils/textFitsInField';
 import type { FormField, FieldPosition } from '../types';
 
 interface FieldOverlayProps {
@@ -75,7 +76,15 @@ export const FieldOverlay: React.FC<FieldOverlayProps> = ({
     bgColor = 'rgba(34,197,94,0.08)';
   }
 
-  const textStyles = fieldTextStyle(layout);
+  const displayFontSize = resolveFittingFontSize(fieldValue, layout);
+  const engineMin = getEngineMinFontSize();
+  const paintScale = fieldPaintScale(displayFontSize, engineMin);
+  const needsScale = paintScale < 1;
+  const textStyles = fieldTextStyle(
+    needsScale
+      ? { ...layout, fontSize: engineMin, padding: layout.padding / paintScale }
+      : { ...layout, fontSize: displayFontSize },
+  );
 
   return (
     <div
@@ -153,18 +162,45 @@ export const FieldOverlay: React.FC<FieldOverlayProps> = ({
         </span>
       )}
 
-      {/* Value preview */}
-      {hasValue && (
+      {/* Value preview. Below the engine floor, lay out at the floor and scale
+          so WebView still paints the fitted size. At or above the floor this
+          stays a single font-size, matching desktop. */}
+      {hasValue && !needsScale && (
         <div
           style={{
             position: 'absolute',
             inset: 0,
             overflow: 'hidden',
             ...textStyles,
+            WebkitTextFillColor: '#111827',
             // padding already in textStyles; inset:0 + box padding matches PDF inset
           }}
         >
           {fieldValue}
+        </div>
+      )}
+      {hasValue && needsScale && (
+        <div
+          style={{
+            position: 'absolute',
+            inset: 0,
+            overflow: 'hidden',
+          }}
+        >
+          <div
+            style={{
+              width: `${100 / paintScale}%`,
+              height: `${100 / paintScale}%`,
+              transform: `scale(${paintScale})`,
+              transformOrigin: 'top left',
+              ...textStyles,
+              WebkitTextFillColor: '#111827',
+              WebkitTextSizeAdjust: '100%',
+              textSizeAdjust: '100%',
+            }}
+          >
+            {fieldValue}
+          </div>
         </div>
       )}
     </div>

@@ -30,6 +30,7 @@ import { useTasStore } from '../store/tasStore';
 import { useBackNavigationGuard } from '../hooks/useBackNavigationGuard';
 import { usePendingReviewPolling } from '../hooks/usePendingReviewPolling';
 import { submissionsApi, formatApiError } from '../services/api';
+import { PENDING_POLL_INTERVAL_MS } from '../lifecycle/constants';
 import { deriveLifecycle } from '../lifecycle/deriveLifecycle';
 import { navigateBackToAssignment } from '../utils/navigateBackToAssignment';
 import {
@@ -39,6 +40,12 @@ import {
   resolveFieldLayout,
   FIELD_TEXT_FONT_FAMILY,
 } from '../utils/fieldLayout';
+import {
+  fieldPaintScale,
+  getEngineMinFontSize,
+  resolveFittingFontSize,
+  textFitsAtMinimumFont,
+} from '../utils/textFitsInField';
 import { clampFormDataToFields } from '../utils/clampTextToField';
 import { capacitySubmitPlan } from '../utils/capacitySubmit';
 import type {
@@ -159,17 +166,18 @@ export const TasApp: React.FC = () => {
     }
   }, [selectedTemplate]);
 
-  // Pending-only refresh. Stops on ready/failed or unmount; refetches on focus.
-  const shouldPoll = Boolean(
-    submission?.id
-    && submission.status !== 'draft'
-    && (submission.awaiting_instructor_approval
-      || submission.curie_review_status === 'pending_evaluation'
-      || (submission.curie_review_status == null && !submission.feedback)),
+  const curiePending = submission?.curie_review_status === 'pending_evaluation';
+  const waitingForInstructor = Boolean(
+    submission?.awaiting_instructor_approval
+    || (submission?.curie_review_status == null && !submission?.feedback),
   );
   const { observedPending } = usePendingReviewPolling({
     enabled: Boolean(submission?.id && submission.status !== 'draft'),
-    isPending: shouldPoll,
+    isPending: curiePending || waitingForInstructor,
+    observePending: curiePending,
+    intervalMs: curiePending ? PENDING_POLL_INTERVAL_MS : 30_000,
+    maxIntervalMs: curiePending ? PENDING_POLL_INTERVAL_MS : 120_000,
+    refreshKey: submission?.feedback?.status,
     identity: submission
       ? `${submission.id}:${submission.version_number}`
       : null,
@@ -299,33 +307,53 @@ export const TasApp: React.FC = () => {
     const imageW = selectedTemplate.image_width || 794;
     const imageH = selectedTemplate.image_height || 1123;
 
-    const fieldsHtml = selectedTemplate.fields
-      .map((field) => {
-        const pos = selectedTemplate.field_positions[field.id];
-        const value = formData[field.id] ?? '';
-        if (!pos || !value) {
-          return '';
-        }
-        const layout = resolveFieldLayout(field, pos, imageW, imageH);
+    const fieldsHtml = selectedTemplate.fields.map((field) => {
+      const pos = selectedTemplate.field_positions[field.id];
+      const value = formData[field.id] ?? '';
+      if (!pos || !value) { return ''; }
+      const layout = resolveFieldLayout(field, pos, imageW, imageH);
+      const displayFontSize = resolveFittingFontSize(value, layout);
+      const escaped = value.replace(/</g, '&lt;');
+      const engineMin = getEngineMinFontSize();
+      const scale = fieldPaintScale(displayFontSize, engineMin);
+      if (scale < 1) {
         return `
         <div style="
           position:absolute;
           left:${pos.x}%;top:${pos.y}%;
           width:${pos.width}%;height:${pos.height}%;
+          overflow:hidden;
+        "><div style="
+          width:${100 / scale}%;height:${100 / scale}%;
+          transform:scale(${scale});transform-origin:top left;
           font-family:${FIELD_TEXT_FONT_FAMILY};
-          font-size:${layout.fontSize}px;
-          font-weight:400;color:#111827;
+          font-size:${engineMin}px;
+          font-weight:400;color:#111827;-webkit-text-fill-color:#111827;
+          padding:${layout.padding / scale}px;box-sizing:border-box;
+          line-height:1.3;white-space:pre-wrap;
+          overflow-wrap:anywhere;word-break:break-word;
+          -webkit-text-size-adjust:100%;text-size-adjust:100%;
+        ">${escaped}</div></div>`;
+      }
+      return `
+        <div style="
+          position:absolute;
+          left:${pos.x}%;top:${pos.y}%;
+          width:${pos.width}%;height:${pos.height}%;
+          font-family:${FIELD_TEXT_FONT_FAMILY};
+          font-size:${displayFontSize}px;
+          font-weight:400;color:#111827;-webkit-text-fill-color:#111827;
           overflow:hidden;padding:2px;box-sizing:border-box;
           line-height:1.3;white-space:pre-wrap;
           overflow-wrap:anywhere;word-break:break-word;
-        ">${value.replace(/</g, '&lt;')}</div>`;
-      })
-      .join('');
+        ">${escaped}</div>`;
+    }).join('');
 
     const html = `<!DOCTYPE html><html><head>
       <title>${selectedTemplate.name}</title>
       <style>
         * { margin:0; padding:0; box-sizing:border-box; }
+        html { color-scheme: only light; }
         body { width:${imageW}px; }
         @page { size:${imageW}px ${imageH}px; margin:0; }
         @media print { body { width:${imageW}px; } }
@@ -452,7 +480,7 @@ export const TasApp: React.FC = () => {
         );
       });
 
-      return clampFormDataToFields(data, layoutsByFieldId);
+      return clampFormDataToFields(data, layoutsByFieldId, textFitsAtMinimumFont);
     },
     [selectedTemplate],
   );
@@ -466,7 +494,7 @@ export const TasApp: React.FC = () => {
 
       try {
         setIsSaving(true);
-        // Defensive clamp so stale/legacy values cannot overflow the PDF boxes.
+        // Check saved answers against the same minimum font used by the form.
         const { formData: clampedData, capacityFull } = clampFormDataForSubmit(sourceData);
         const capacityPlan = capacitySubmitPlan(
           answers,
@@ -486,12 +514,6 @@ export const TasApp: React.FC = () => {
         if (capacityPlan.nextFormData) {
           setFormData(capacityPlan.nextFormData);
         }
-        if (capacityPlan.nextCapacityFull) {
-          useTasStore.getState().setFieldCapacityFullMap({
-            ...useTasStore.getState().fieldCapacityFull,
-            ...capacityPlan.nextCapacityFull,
-          });
-        }
         if (submission.status === 'draft') {
           await submissionsApi.patch(submission.id, clampedData);
         }
@@ -499,7 +521,24 @@ export const TasApp: React.FC = () => {
           submission.id,
           clampedData,
         );
-        setSubmission(submitted);
+        // Hydrate the accepted submission before showing its locked review state.
+        // A failed refresh must never turn a successful POST into a failed submit.
+        const detail = await submissionsApi.get(submitted.id).catch(() => null);
+        const currentSubmission = useTasStore.getState().submission;
+        if (
+          currentSubmission?.id === submission.id
+          && currentSubmission.version_number === submission.version_number
+        ) {
+          setSubmission(detail && detail.version_number >= submitted.version_number ? detail : {
+            ...submission,
+            ...submitted,
+            form_data: clampedData,
+            feedback: null,
+            curie_review_status: null,
+            awaiting_instructor_approval: false,
+            is_slow_pending: false,
+          });
+        }
       } catch (err: any) {
         const responseData = err?.response?.data;
         let errorMsg = 'Submission failed. Please try again.';

@@ -442,6 +442,13 @@
   transition: border-color .15s ease, background-color .15s ease;
 }
 
+// Keep placeholder text readable on the light field surface in dark WebViews.
+.tas-field-input::placeholder {
+  color: #9CA3AF;
+  -webkit-text-fill-color: #9CA3AF;
+  opacity: 1;
+}
+
 // Grading page — full-width predefined feedback dropdown with chip display
 .tas-feedback-multiselect {
   flex: 1 1 auto;

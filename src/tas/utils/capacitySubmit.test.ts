@@ -9,11 +9,7 @@ describe('capacitySubmitPlan', () => {
     expect(capacitySubmitPlan(original, clamped, capacityFull)).toEqual({ abort: true });
   });
 
-  it('still applies a defensive clamp for canvas submit (no answers payload)', () => {
-    expect(capacitySubmitPlan(undefined, clamped, capacityFull)).toEqual({
-      abort: false,
-      nextFormData: clamped,
-      nextCapacityFull: capacityFull,
-    });
+  it('blocks a saved draft that cannot fit', () => {
+    expect(capacitySubmitPlan(undefined, clamped, capacityFull)).toEqual({ abort: true });
   });
 });

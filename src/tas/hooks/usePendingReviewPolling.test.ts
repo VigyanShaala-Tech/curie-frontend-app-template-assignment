@@ -82,6 +82,41 @@ describe('usePendingReviewPolling', () => {
     expect(fetcher).toHaveBeenCalledTimes(3);
   });
 
+  it('pauses hidden polling and backs off while waiting for an instructor', async () => {
+    const hidden = jest.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+    const fetcher = jest.fn().mockResolvedValue({ status: 'submitted' });
+    renderHook(() => usePendingReviewPolling({
+      enabled: true,
+      isPending: true,
+      observePending: false,
+      intervalMs: 30_000,
+      maxIntervalMs: 120_000,
+      fetcher,
+      onResult: jest.fn(),
+    }));
+    const advance = async (milliseconds: number) => {
+      await act(async () => {
+        jest.advanceTimersByTime(milliseconds);
+      });
+    };
+
+    await advance(0);
+    hidden.mockReturnValue(true);
+    await advance(30_000);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+
+    hidden.mockReturnValue(false);
+    await advance(30_000);
+    await advance(30_000);
+    expect(fetcher).toHaveBeenCalledTimes(3);
+
+    await advance(30_000);
+    expect(fetcher).toHaveBeenCalledTimes(3);
+    await advance(30_000);
+    expect(fetcher).toHaveBeenCalledTimes(4);
+    hidden.mockRestore();
+  });
+
   it('records live failure after pending-to-failed', async () => {
     const fetcher = jest.fn().mockResolvedValue({ status: 'failed' });
     const onResult = jest.fn();

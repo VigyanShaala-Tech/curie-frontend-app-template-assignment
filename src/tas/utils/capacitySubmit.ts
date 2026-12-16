@@ -1,7 +1,4 @@
-/**
- * Decide whether a capacity check should rewrite parent form_data.
- * Reattempt payloads (`answers` present) must abort without mutating store state.
- */
+/** Keep saved and edited answers intact when any answer exceeds field capacity. */
 
 export function capacitySubmitPlan(
   answers: Record<string, string> | undefined,
@@ -10,18 +7,9 @@ export function capacitySubmitPlan(
 ): {
     abort: boolean;
     nextFormData?: Record<string, string>;
-    nextCapacityFull?: Record<string, boolean>;
   } {
-  const overflowing = Object.keys(capacityFull).length > 0;
-  if (answers && overflowing) {
+  if (Object.keys(capacityFull).length > 0) {
     return { abort: true };
-  }
-  if (overflowing) {
-    return {
-      abort: false,
-      nextFormData: clampedData,
-      nextCapacityFull: capacityFull,
-    };
   }
   if (answers) {
     return { abort: false, nextFormData: clampedData };

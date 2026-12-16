@@ -10,6 +10,7 @@ import { submissionsApi } from '../services/api';
 import { loadOwnedSubmission } from '../services/ownedSubmission';
 import { LearnerAttemptHistory } from './LearnerAttemptHistory';
 import { navigateBackToAssignment } from '../utils/navigateBackToAssignment';
+import { ASSIGNMENT_RETURN_FROM_HISTORY } from '../utils/studentSubmissionRoutes';
 import type { SubmissionVersion } from '../types';
 import { buildStudentMfeContext, decodeUsageKeyParam } from '../utils/studentMfeContext';
 
@@ -62,12 +63,16 @@ export const SubmissionHistoryPage: React.FC = () => {
         <button
           type="button"
           className="curie-mfe-back"
-          onClick={() => navigateBackToAssignment(mfeContext)}
+          onClick={() => navigateBackToAssignment(mfeContext, { preferCourseLink: true })}
         >
           ← Back to course
         </button>
         <h2>Submission History</h2>
-        <Link className="curie-history-link" to={`/submission/${encodeURIComponent(usageKey)}`}>
+        <Link
+          className="curie-history-link"
+          to={`/submission/${encodeURIComponent(usageKey)}`}
+          state={ASSIGNMENT_RETURN_FROM_HISTORY}
+        >
           Back to assignment
         </Link>
       </header>
