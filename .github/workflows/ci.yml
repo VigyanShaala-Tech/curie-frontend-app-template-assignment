@@ -29,7 +29,24 @@ jobs:
       run: npm run build
     - name: i18n_extract
       run: npm run i18n_extract
-    - name: Coverage
+    - name: Archive coverage
+      uses: actions/upload-artifact@v4
+      with:
+        name: frontend-coverage
+        path: coverage/lcov.info
+        if-no-files-found: error
+
+    - name: Check Codecov configuration
+      id: codecov-config
+      env:
+        CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
+      run: |
+        if [ -n "$CODECOV_TOKEN" ]; then
+          echo "enabled=true" >> "$GITHUB_OUTPUT"
+        fi
+
+    - name: Upload coverage to Codecov
+      if: steps.codecov-config.outputs.enabled == 'true'
       uses: codecov/codecov-action@v5
       with:
         token: ${{ secrets.CODECOV_TOKEN }}

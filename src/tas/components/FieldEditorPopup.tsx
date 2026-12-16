@@ -40,6 +40,10 @@ interface Props {
   fields: FormField[];
 }
 
+const focusEditorInput = (input: HTMLInputElement | HTMLTextAreaElement | null) => {
+  input?.focus();
+};
+
 const handleInputFocus = (e: React.FocusEvent<HTMLElement>) => {
   e.target.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 };
@@ -64,7 +68,7 @@ const MobileFloatingPopup: React.FC<MobileFloatingPopupProps> = ({
 
   useLayoutEffect(() => {
     const el = modalRef.current;
-    if (!el) return undefined;
+    if (!el) { return undefined; }
 
     const updateSize = () => {
       setModalSize({ width: el.offsetWidth, height: el.offsetHeight });
@@ -78,7 +82,7 @@ const MobileFloatingPopup: React.FC<MobileFloatingPopupProps> = ({
 
   useLayoutEffect(() => {
     const el = modalRef.current;
-    if (!el) return;
+    if (!el) { return; }
     const { offsetWidth: w, offsetHeight: h } = el;
     setAnchor(getDefaultAnchor(viewportRect, w, h));
     x.set(0);
@@ -107,7 +111,9 @@ const MobileFloatingPopup: React.FC<MobileFloatingPopupProps> = ({
   return (
     <>
       <motion.div
-        style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', zIndex: 40 }}
+        style={{
+          position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', zIndex: 40,
+        }}
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
@@ -204,16 +210,16 @@ export const FieldEditorPopup: React.FC<Props> = ({ field, fields }) => {
   }, [field, formData]);
 
   const fieldLayout = useMemo(() => {
-    if (!field || !selectedTemplate) return null;
+    if (!field || !selectedTemplate) { return null; }
     const position = selectedTemplate.field_positions[field.id];
-    if (!position) return null;
+    if (!position) { return null; }
     const imageW = selectedTemplate.image_width || 794;
     const imageH = selectedTemplate.image_height || 1123;
     return resolveFieldLayout(field, position, imageW, imageH);
   }, [field, selectedTemplate]);
 
   const applyCapacityGatedValue = (candidate: string) => {
-    if (!field) return;
+    if (!field) { return; }
     if (!fieldLayout) {
       setLocalValue(candidate);
       acceptedValueRef.current = candidate;
@@ -229,7 +235,7 @@ export const FieldEditorPopup: React.FC<Props> = ({ field, fields }) => {
     setEditorDraft(field.id, result.value);
   };
 
-  if (!field || !isFieldEditorOpen) return null;
+  if (!field || !isFieldEditorOpen) { return null; }
 
   const saveAndNavigate = (targetField: FormField) => {
     setFormValue(field.id, localValue);
@@ -333,7 +339,7 @@ export const FieldEditorPopup: React.FC<Props> = ({ field, fields }) => {
             onChange={(e) => setLocalValue(e.target.value)}
             onKeyDown={handleKeyDown}
             onFocus={handleInputFocus}
-            autoFocus
+            ref={focusEditorInput}
           />
         );
       case 'number':
@@ -347,7 +353,7 @@ export const FieldEditorPopup: React.FC<Props> = ({ field, fields }) => {
             onChange={(e) => setLocalValue(e.target.value)}
             onKeyDown={handleKeyDown}
             onFocus={handleInputFocus}
-            autoFocus
+            ref={focusEditorInput}
           />
         );
       default:
@@ -368,9 +374,12 @@ export const FieldEditorPopup: React.FC<Props> = ({ field, fields }) => {
               onCompositionUpdate={handleCompositionUpdate}
               onCompositionEnd={handleCompositionEnd}
               onFocus={handleInputFocus}
-              autoFocus
+              ref={focusEditorInput}
             />
-            <div style={{ fontSize: 12, color: localValue.length >= maxChars ? '#ef4444' : '#9ca3af', textAlign: 'right', marginTop: -8 }}>
+            <div style={{
+              fontSize: 12, color: localValue.length >= maxChars ? '#ef4444' : '#9ca3af', textAlign: 'right', marginTop: -8,
+            }}
+            >
               {localValue.length}/{maxChars}
             </div>
             {isCapacityFull && (
@@ -497,7 +506,10 @@ export const FieldEditorPopup: React.FC<Props> = ({ field, fields }) => {
           ← Prev
         </button>
         {fields.length > 1 && (
-          <span style={{ alignSelf: 'center', fontSize: 12, color: '#9ca3af', whiteSpace: 'nowrap' }}>
+          <span style={{
+            alignSelf: 'center', fontSize: 12, color: '#9ca3af', whiteSpace: 'nowrap',
+          }}
+          >
             {currentIndex + 1} / {fields.length}
           </span>
         )}
@@ -545,7 +557,9 @@ export const FieldEditorPopup: React.FC<Props> = ({ field, fields }) => {
       {isFieldEditorOpen && (
         <>
           <motion.div
-            style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.4)', zIndex: 40 }}
+            style={{
+              position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.4)', zIndex: 40,
+            }}
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}

@@ -89,7 +89,7 @@ describe('textFitsInField', () => {
   afterEach(() => {
     resetEngineMinFontSizeCache();
     const probe = document.getElementById('tas-field-fit-probe');
-    if (probe) probe.remove();
+    if (probe) { probe.remove(); }
   });
 
   it('returns true for empty text', () => {
@@ -121,14 +121,14 @@ describe('textFitsInField', () => {
       configurable: true,
       get() {
         const size = parseFloat(probe.style.fontSize) || 1;
-        if (probe.style.whiteSpace === 'nowrap') return Math.max(size, 8) * 10;
+        if (probe.style.whiteSpace === 'nowrap') { return Math.max(size, 8) * 10; }
         return 40;
       },
     });
     Object.defineProperty(probe, 'scrollHeight', {
       configurable: true,
       get() {
-        if (probe.style.whiteSpace === 'nowrap') return 10;
+        if (probe.style.whiteSpace === 'nowrap') { return 10; }
         // Fits the enlarged 60px box, not the original 30px box.
         return 50;
       },

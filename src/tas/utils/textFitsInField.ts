@@ -47,7 +47,7 @@ export interface FieldMeasurementBox {
  * At or above the floor the scale is 1, so desktop keeps a plain font-size.
  */
 export function fieldPaintScale(fontSize: number, engineMin: number): number {
-  if (!(fontSize > 0) || !(engineMin > fontSize)) return 1;
+  if (!(fontSize > 0) || !(engineMin > fontSize)) { return 1; }
   return fontSize / engineMin;
 }
 
@@ -92,11 +92,11 @@ export function engineMinFromSampleWidths(
   maxSize: number = ENGINE_MIN_SEARCH_MAX,
 ): number | null {
   const base = widthAt(MIN_FIELD_FONT_SIZE);
-  if (base <= 0) return null;
+  if (base <= 0) { return null; }
   // One step past the largest floor WebView can pin. If that does not grow,
   // the probe is not laying out font-size and must stay unscaled.
-  if (widthAt(maxSize + 1) <= base + 1) return MIN_FIELD_FONT_SIZE;
-  if (widthAt(MIN_FIELD_FONT_SIZE + 1) > base + 1) return MIN_FIELD_FONT_SIZE;
+  if (widthAt(maxSize + 1) <= base + 1) { return MIN_FIELD_FONT_SIZE; }
+  if (widthAt(MIN_FIELD_FONT_SIZE + 1) > base + 1) { return MIN_FIELD_FONT_SIZE; }
 
   let lo = MIN_FIELD_FONT_SIZE + 1;
   let hi = maxSize;
@@ -114,7 +114,7 @@ export function engineMinFromSampleWidths(
 }
 
 function getProbe(): HTMLDivElement | null {
-  if (typeof document === 'undefined') return null;
+  if (typeof document === 'undefined') { return null; }
 
   let probe = document.getElementById(PROBE_ID) as HTMLDivElement | null;
   if (!probe) {
@@ -142,19 +142,21 @@ function disableTextAutosize(probe: HTMLDivElement): void {
 /** Unwrapped sample width at a CSS font-size. Used only to find the engine floor. */
 function measureSampleWidth(probe: HTMLDivElement, fontSize: number): number {
   disableTextAutosize(probe);
-  probe.style.fontFamily = FIELD_TEXT_FONT_FAMILY;
-  probe.style.fontWeight = '400';
-  probe.style.fontSize = `${fontSize}px`;
-  probe.style.lineHeight = 'normal';
-  probe.style.whiteSpace = 'nowrap';
-  probe.style.wordBreak = 'normal';
-  probe.style.overflowWrap = 'normal';
-  probe.style.width = 'auto';
-  probe.style.height = 'auto';
-  probe.style.padding = '0';
-  probe.style.boxSizing = 'content-box';
-  probe.style.transform = 'none';
-  probe.textContent = ENGINE_MIN_SAMPLE;
+  Object.assign(probe.style, {
+    fontFamily: FIELD_TEXT_FONT_FAMILY,
+    fontWeight: '400',
+    fontSize: `${fontSize}px`,
+    lineHeight: 'normal',
+    whiteSpace: 'nowrap',
+    wordBreak: 'normal',
+    overflowWrap: 'normal',
+    width: 'auto',
+    height: 'auto',
+    padding: '0',
+    boxSizing: 'content-box',
+    transform: 'none',
+  });
+  Object.assign(probe, { textContent: ENGINE_MIN_SAMPLE });
   return probe.scrollWidth;
 }
 
@@ -164,11 +166,11 @@ function measureSampleWidth(probe: HTMLDivElement, fontSize: number): number {
  * A failed measurement is not cached.
  */
 export function getEngineMinFontSize(): number {
-  if (cachedEngineMinFontSize != null) return cachedEngineMinFontSize;
+  if (cachedEngineMinFontSize != null) { return cachedEngineMinFontSize; }
   const probe = getProbe();
-  if (!probe) return MIN_FIELD_FONT_SIZE;
+  if (!probe) { return MIN_FIELD_FONT_SIZE; }
   const detected = engineMinFromSampleWidths((fontSize) => measureSampleWidth(probe, fontSize));
-  if (detected == null) return MIN_FIELD_FONT_SIZE;
+  if (detected == null) { return MIN_FIELD_FONT_SIZE; }
   cachedEngineMinFontSize = detected;
   return detected;
 }
@@ -180,20 +182,22 @@ function applyProbeLayout(
 ): void {
   const styles = fieldTextStyle({ ...layout, fontSize: box.fontSize, padding: box.padding });
   disableTextAutosize(probe);
-  probe.style.width = `${box.boxWidth}px`;
-  probe.style.height = `${box.boxHeight}px`;
-  probe.style.overflow = 'hidden';
-  probe.style.fontFamily = String(styles.fontFamily ?? '');
-  probe.style.fontWeight = String(styles.fontWeight ?? '');
-  probe.style.fontSize = `${box.fontSize}px`;
-  probe.style.lineHeight = String(styles.lineHeight ?? '');
-  probe.style.color = String(styles.color ?? '');
-  probe.style.padding = `${box.padding}px`;
-  probe.style.boxSizing = 'border-box';
-  probe.style.whiteSpace = 'pre-wrap';
-  probe.style.overflowWrap = 'anywhere';
-  probe.style.wordBreak = 'break-word';
-  probe.style.transform = 'none';
+  Object.assign(probe.style, {
+    width: `${box.boxWidth}px`,
+    height: `${box.boxHeight}px`,
+    overflow: 'hidden',
+    fontFamily: String(styles.fontFamily ?? ''),
+    fontWeight: String(styles.fontWeight ?? ''),
+    fontSize: `${box.fontSize}px`,
+    lineHeight: String(styles.lineHeight ?? ''),
+    color: String(styles.color ?? ''),
+    padding: `${box.padding}px`,
+    boxSizing: 'border-box',
+    whiteSpace: 'pre-wrap',
+    overflowWrap: 'anywhere',
+    wordBreak: 'break-word',
+    transform: 'none',
+  });
 }
 
 /**
@@ -201,8 +205,8 @@ function applyProbeLayout(
  * (no vertical or horizontal overflow under canonical styles).
  */
 export function textFitsInField(text: string, layout: FieldLayoutMetrics): boolean {
-  if (!text) return true;
-  if (layout.contentWidth <= 0 || layout.contentHeight <= 0) return false;
+  if (!text) { return true; }
+  if (layout.contentWidth <= 0 || layout.contentHeight <= 0) { return false; }
 
   const probe = getProbe();
   if (!probe) {
@@ -246,13 +250,13 @@ export function resolveFittingFontSize(
   fits: TextFitsFn = textFitsInField,
 ): number {
   const base = layout.fontSize;
-  if (!text) return base;
-  if (!(base > MIN_FIELD_FONT_SIZE)) return base;
-  if (fits(text, layoutAtFontSize(layout, base))) return base;
+  if (!text) { return base; }
+  if (!(base > MIN_FIELD_FONT_SIZE)) { return base; }
+  if (fits(text, layoutAtFontSize(layout, base))) { return base; }
 
   const floored = Math.floor(base);
   let hi = floored >= base ? floored - 1 : floored;
-  if (hi < MIN_FIELD_FONT_SIZE) return MIN_FIELD_FONT_SIZE;
+  if (hi < MIN_FIELD_FONT_SIZE) { return MIN_FIELD_FONT_SIZE; }
 
   let lo = MIN_FIELD_FONT_SIZE;
   let best = MIN_FIELD_FONT_SIZE;

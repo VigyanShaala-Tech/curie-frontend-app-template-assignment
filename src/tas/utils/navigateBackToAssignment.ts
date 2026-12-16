@@ -9,10 +9,10 @@ export function buildAssignmentJumpToUrl(courseId: string, usageKey: string): st
 
 /** True when browser history can reliably return to a prior page. */
 export function canUseBrowserHistoryBack(): boolean {
-  if (window.history.length <= 1) return false;
+  if (window.history.length <= 1) { return false; }
 
   const navEntry = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
-  if (navEntry?.type === 'reload') return false;
+  if (navEntry?.type === 'reload') { return false; }
 
   return true;
 }
@@ -28,6 +28,7 @@ export interface NavigateBackOptions {
    * Ignored when falling back to jump_to (full page navigation).
    */
   extraHistoryEntries?: number;
+  preferCourseLink?: boolean;
 }
 
 /** Navigate back to the LMS assignment block (history first, jump_to fallback). */
@@ -37,7 +38,8 @@ export function navigateBackToAssignment(
 ): void {
   const steps = 1 + (options?.extraHistoryEntries ?? 0);
 
-  if (canUseBrowserHistoryBack()) {
+  const returnedFromHistory = window.history.state?.usr?.fromSubmissionHistory === true;
+  if (!options?.preferCourseLink && !returnedFromHistory && canUseBrowserHistoryBack()) {
     window.history.go(-steps);
     return;
   }

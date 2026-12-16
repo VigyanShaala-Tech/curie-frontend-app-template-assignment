@@ -13,8 +13,7 @@ interface Props {
   iframeTitle?: string;
   height?: number;
   emptyMessage?: string;
-  /** When false, only Download is shown (instructor default). */
-  showViewPdf?: boolean;
+  hideActions?: boolean;
 }
 
 const actionBtnStyle: React.CSSProperties = {
@@ -38,7 +37,7 @@ export const SubmissionPdfViewer: React.FC<Props> = ({
   iframeTitle = 'Submission PDF',
   height = 600,
   emptyMessage = 'PDF unavailable for this submission.',
-  showViewPdf = false,
+  hideActions = false,
 }) => {
   if (!pdfUrl) {
     return (
@@ -62,27 +61,20 @@ export const SubmissionPdfViewer: React.FC<Props> = ({
             width: '100%', height, border: 'none', display: 'block',
           }}
         />
-        <div
-          className="px-3 py-2 border-top d-flex tas-submission-pdf-viewer__actions"
-          style={{ background: '#f8f9fa', gap: 8 }}
-        >
-          {showViewPdf && (
+        {!hideActions && (
+          <div
+            className="px-3 py-2 border-top d-flex tas-submission-pdf-viewer__actions"
+            style={{ background: '#f8f9fa', gap: 8 }}
+          >
             <button
               type="button"
-              onClick={() => window.open(pdfUrl, '_blank')}
-              style={{ ...actionBtnStyle, background: '#4b5563' }}
+              onClick={() => { downloadPdf(pdfUrl, downloadFilename); }}
+              style={actionBtnStyle}
             >
-              View PDF
+              ↓ Download PDF
             </button>
-          )}
-          <button
-            type="button"
-            onClick={() => { void downloadPdf(pdfUrl, downloadFilename); }}
-            style={actionBtnStyle}
-          >
-            ↓ Download PDF
-          </button>
-        </div>
+          </div>
+        )}
       </Card.Section>
     </Card>
   );

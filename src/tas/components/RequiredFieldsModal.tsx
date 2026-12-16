@@ -22,6 +22,7 @@ interface Props {
   onClose: () => void;
   onComplete: () => void;
   onSaveDraftAndGoBack: () => void;
+  allowSaveDraft?: boolean;
 }
 
 const secondaryBtnStyle: React.CSSProperties = {
@@ -78,12 +79,16 @@ export const RequiredFieldsModal: React.FC<Props> = ({
   onClose,
   onComplete,
   onSaveDraftAndGoBack,
+  allowSaveDraft = true,
 }) => {
   const isMobile = useTasStore((s) => s.isMobile);
 
   const fieldList = (
     <div style={{ maxWidth: 560, paddingBottom: 4 }}>
-      <p style={{ margin: '0 0 20px', color: '#6b7280', fontSize: 14, lineHeight: 1.5 }}>
+      <p style={{
+        margin: '0 0 20px', color: '#6b7280', fontSize: 14, lineHeight: 1.5,
+      }}
+      >
         Please complete the required fields before submitting your response.
       </p>
 
@@ -97,9 +102,9 @@ export const RequiredFieldsModal: React.FC<Props> = ({
             overflowY: 'auto',
           }}
         >
-          {missingFields.map((label, index) => (
+          {missingFields.map((label) => (
             <li
-              key={`${label}-${index}`}
+              key={label}
               style={{
                 display: 'flex',
                 alignItems: 'flex-start',
@@ -141,6 +146,7 @@ export const RequiredFieldsModal: React.FC<Props> = ({
         marginTop: isMobile ? 16 : 0,
       }}
     >
+      {allowSaveDraft && (
       <button
         type="button"
         onClick={onSaveDraftAndGoBack}
@@ -154,6 +160,7 @@ export const RequiredFieldsModal: React.FC<Props> = ({
         <Icon src={Save} style={{ width: 18, height: 18 }} />
         {isSaving ? 'Saving…' : 'Save Draft & Go Back'}
       </button>
+      )}
 
       <button
         type="button"
@@ -178,9 +185,15 @@ export const RequiredFieldsModal: React.FC<Props> = ({
         title="Complete required fields"
         onClose={onClose}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 12 }}>
+        <div style={{
+          display: 'flex', alignItems: 'center', gap: 12, marginBottom: 12,
+        }}
+        >
           {titleIcon}
-          <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: '#111827' }}>
+          <h3 style={{
+            margin: 0, fontSize: 16, fontWeight: 700, color: '#111827',
+          }}
+          >
             Complete required fields
           </h3>
         </div>
@@ -200,7 +213,10 @@ export const RequiredFieldsModal: React.FC<Props> = ({
       isOverflowVisible={false}
     >
       <ModalDialog.Header>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12, paddingRight: 8 }}>
+        <div style={{
+          display: 'flex', alignItems: 'center', gap: 12, paddingRight: 8,
+        }}
+        >
           {titleIcon}
           <ModalDialog.Title style={{ margin: 0 }}>Complete required fields</ModalDialog.Title>
         </div>

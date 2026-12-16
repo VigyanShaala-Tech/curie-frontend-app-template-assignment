@@ -14,9 +14,14 @@ import {
   Button, Badge, Spinner, Form, Card, IconButton, OverlayTrigger, Tooltip,
 } from '@openedx/paragon';
 import { ArrowBack, CheckCircle, InfoOutline } from '@openedx/paragon/icons';
-import { adminSubmissionsApi } from '../../services/api';
+import { adminSubmissionsApi, formatApiError } from '../../services/api';
 import { useTasStore } from '../../store/tasStore';
-import type { RubricCriterion, RubricFeedbackEntry } from '../../types';
+import { usePendingReviewPolling } from '../../hooks/usePendingReviewPolling';
+import type {
+  RubricCriterion,
+  RubricFeedbackEntry,
+  StructuredFeedback,
+} from '../../types';
 import { htmlToPlainText, plainTextToHtml } from '../../utils/commentHtmlAdapter';
 import {
   normalizeFeedbacks,
@@ -31,7 +36,16 @@ import {
 } from '../../utils/statusLabels';
 import { InstructorCommentEditor } from './InstructorCommentEditor';
 import { InstructorCommentHtml } from './InstructorCommentHtml';
+import { InstructorCuriePanel } from './InstructorCuriePanel';
+import { StructuredOverrideEditor } from './StructuredOverrideEditor';
 import { PredefinedFeedbackMultiSelect } from './PredefinedFeedbackMultiSelect';
+import {
+  INSTRUCTOR_OVERRIDE_ACTION,
+  INSTRUCTOR_OVERRIDE_CONFIRM,
+  INSTRUCTOR_PUBLISH_ACTION,
+  INSTRUCTOR_PUBLISH_CONFIRM,
+  presentInstructorCurie,
+} from '../../utils/instructorCurieUi';
 
 interface Props {
   submissionId: string;
@@ -65,6 +79,12 @@ const FEEDBACK_BORDER: Record<string, string> = {
   approved: '#28a745',
   pending: '#6c757d',
 };
+
+function curieStatusBadgeVariant(label: string): string {
+  if (label === 'Failed') { return 'danger'; }
+  if (label === 'Pending') { return 'warning'; }
+  return 'info';
+}
 
 const criteriaChipStyle: React.CSSProperties = {
   display: 'inline-block',
@@ -110,6 +130,7 @@ export const AdminSubmissionDetail: React.FC<Props> = ({ submissionId, onBack })
   const [scoreErrors, setScoreErrors] = useState<Record<string, string>>({});
   const [selectedFeedbacks, setSelectedFeedbacks] = useState<Record<string, string[]>>({});
   const [feedbackSaved, setFeedbackSaved] = useState(false);
+  const [overrideEditing, setOverrideEditing] = useState(false);
   const hydratedSubmissionIdRef = useRef<string | null>(null);
 
   useEffect(() => {
@@ -118,12 +139,24 @@ export const AdminSubmissionDetail: React.FC<Props> = ({ submissionId, onBack })
     setScoreErrors({});
     setSelectedFeedbacks({});
     setFeedbackSaved(false);
+    setOverrideEditing(false);
     hydratedSubmissionIdRef.current = null;
   }, [usageKey, submissionId]);
 
   const { data: submission, isLoading: loadingSub } = useQuery({
     queryKey: ['admin-submission-detail', submissionId],
     queryFn: () => adminSubmissionsApi.get(submissionId),
+  });
+
+  const instructorPending = submission?.curie_review?.status === 'pending_evaluation';
+  usePendingReviewPolling({
+    enabled: Boolean(submissionId) && instructorPending,
+    isPending: Boolean(instructorPending),
+    identity: `${submissionId}:${submission?.version_number ?? ''}`,
+    fetcher: () => adminSubmissionsApi.get(submissionId),
+    onResult: (data) => {
+      queryClient.setQueryData(['admin-submission-detail', submissionId], data);
+    },
   });
 
   const { data: rubrics, isLoading: loadingRubrics } = useQuery({
@@ -138,18 +171,19 @@ export const AdminSubmissionDetail: React.FC<Props> = ({ submissionId, onBack })
   // Prefill scores/comment/predefined selections when reopening a submitted review
   // (e.g. after withdraw). Runs once per submissionId load; does not wipe in-progress edits.
   useEffect(() => {
-    if (!submission || submission.status !== 'submitted') return;
-    if (hydratedSubmissionIdRef.current === submissionId) return;
+    if (!submission) { return; }
+    if (submission.status !== 'submitted' && !overrideEditing) { return; }
+    if (hydratedSubmissionIdRef.current === submissionId) { return; }
 
-    const feedback = submission.feedback;
-    if (!feedback) return;
+    const { feedback } = submission;
+    if (!feedback) { return; }
 
     const hasRubrics = Array.isArray(feedback.rubrics) && feedback.rubrics.length > 0;
     const hasComment = typeof feedback.comment === 'string' && feedback.comment.length > 0;
-    if (!hasRubrics && !hasComment) return;
+    if (!hasRubrics && !hasComment) { return; }
 
     // Wait for block rubrics before restoring predefined feedback selections.
-    if (hasComment && rubrics === undefined) return;
+    if (hasComment && rubrics === undefined) { return; }
 
     const nextScores: Record<string, string> = {};
     (feedback.rubrics ?? []).forEach((entry: RubricFeedbackEntry) => {
@@ -176,7 +210,7 @@ export const AdminSubmissionDetail: React.FC<Props> = ({ submissionId, onBack })
       const nextSelected: Record<string, string[]> = {};
       rubricList.forEach((rubric) => {
         const options = normalizeFeedbacks(rubric.feedbacks);
-        if (options.length === 0) return;
+        if (options.length === 0) { return; }
         const body = parsed.sections[rubric.criterion] ?? '';
         const lines = body.split('\n').map((line) => line.trim()).filter(Boolean);
         nextSelected[rubric.criterion] = options.filter((opt) => lines.includes(opt));
@@ -187,24 +221,43 @@ export const AdminSubmissionDetail: React.FC<Props> = ({ submissionId, onBack })
     }
 
     hydratedSubmissionIdRef.current = submissionId;
-  }, [submission, rubrics, submissionId]);
+  }, [submission, rubrics, submissionId, overrideEditing]);
 
   const feedbackMut = useMutation({
     mutationFn: (payload: {
       feedbackStatus: 'approved' | 'rejected';
       rubricPayload: RubricFeedbackEntry[];
       total: number;
+      structuredFeedback?: StructuredFeedback;
     }) => adminSubmissionsApi.submitFeedback(submissionId, {
       comment,
       rubrics: payload.rubricPayload,
       status: payload.feedbackStatus,
+      structured_feedback: payload.structuredFeedback,
     }),
     onSuccess: () => {
       setFeedbackSaved(true);
+      setOverrideEditing(false);
       queryClient.invalidateQueries({ queryKey: ['admin-submission-detail', submissionId] });
       queryClient.invalidateQueries({ queryKey: ['admin-submissions', usageKey] });
     },
   });
+
+  const publishCurieMut = useMutation({
+    mutationFn: () => adminSubmissionsApi.publishCurieReview(submissionId),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['admin-submission-detail', submissionId] }),
+        queryClient.invalidateQueries({ queryKey: ['admin-submissions', usageKey] }),
+      ]);
+    },
+  });
+
+  const handlePublishCurie = () => {
+    if (window.confirm(INSTRUCTOR_PUBLISH_CONFIRM)) {
+      publishCurieMut.mutate();
+    }
+  };
 
   const isLoading = loadingSub || loadingRubrics;
 
@@ -291,15 +344,107 @@ export const AdminSubmissionDetail: React.FC<Props> = ({ submissionId, onBack })
 
   const maximumScore = rubricList.length * 10;
 
+  const curiePresentation = presentInstructorCurie({
+    submissionStatus: submission.status,
+    feedbackSource: submission.feedback?.source,
+    curieReview: submission.curie_review,
+  });
+  const activeStructuredFeedback = (
+    submission.feedback?.source === 'human'
+    && submission.feedback?.structured_feedback?.field_feedback?.length > 0
+      ? submission.feedback.structured_feedback
+      : null
+  );
+  const displayedStructuredReview = activeStructuredFeedback
+    ? {
+      status: 'ready',
+      verdict: activeStructuredFeedback.verdict
+        ?? (submission.feedback.status === 'approved' ? 'accepted' : 'rejected'),
+      overall_feedback: activeStructuredFeedback.overall_feedback,
+      gate_criterion_scores: activeStructuredFeedback.gate_criterion_scores,
+      field_feedback: activeStructuredFeedback.field_feedback,
+      instructor_form_locked: false,
+    }
+    : submission.curie_review;
+  const displayedCuriePresentation = activeStructuredFeedback
+    ? { ...curiePresentation, showReadyOutput: true }
+    : curiePresentation;
+  const feedbackHistoryVersions = (submission.feedback?.versions ?? []).filter((version: any) => {
+    const currentVersion = submission.version_number ?? submission.version;
+    if (
+      activeStructuredFeedback
+      && version.source === 'human'
+      && version.submission_version_number === currentVersion
+    ) {
+      return false;
+    }
+    if (!curiePresentation.showReadyOutput) {
+      return true;
+    }
+    if (version.source === 'human') {
+      return true;
+    }
+    if (version.source === 'curie') {
+      return version.submission_version_number !== currentVersion;
+    }
+    return (
+      version.comment !== submission.curie_review?.overall_feedback
+      || version.status !== submission.feedback?.status
+    );
+  });
+
   const handleFeedbackSubmit = (feedbackStatus: 'approved' | 'rejected') => {
+    if (curiePresentation.formLocked) {
+      return;
+    }
     const { hasErrors, rubricPayload, total } = validateScores();
     if (hasErrors) {
       return;
     }
+    if (curiePresentation.requireOverrideConfirm && !window.confirm(INSTRUCTOR_OVERRIDE_CONFIRM)) {
+      return;
+    }
     feedbackMut.mutate({ feedbackStatus, rubricPayload, total });
+  };
+  const handleStructuredOverrideSubmit = (
+    feedbackStatus: 'approved' | 'rejected',
+    structuredFeedback: StructuredFeedback,
+  ) => {
+    if (!window.confirm(INSTRUCTOR_OVERRIDE_CONFIRM)) {
+      return;
+    }
+    feedbackMut.mutate({
+      feedbackStatus,
+      rubricPayload: [],
+      total: 0,
+      structuredFeedback,
+    });
   };
   const versionHistory: any[] = submission.version_history ?? [];
   const isSubmitted = submission.status === 'submitted';
+  const showStructuredOverride = Boolean(
+    overrideEditing
+    && curiePresentation.showReadyOutput
+    && submission.curie_review,
+  );
+  const showGradingForm = !showStructuredOverride && (
+    (isSubmitted && !curiePresentation.formLocked && !curiePresentation.canOverride)
+    || overrideEditing
+  );
+  const showPreviousProjection = Boolean(
+    !isSubmitted
+    && submission.feedback
+    && !curiePresentation.showReadyOutput
+    && !activeStructuredFeedback,
+  );
+  let feedbackCardTitle = 'Previous Feedback';
+  if (curiePresentation.canPublish || curiePresentation.showReadyOutput) {
+    feedbackCardTitle = 'CURIE review';
+  } else if (activeStructuredFeedback) {
+    feedbackCardTitle = 'Instructor review';
+  } else if (showGradingForm || isSubmitted) {
+    feedbackCardTitle = 'Instructor Feedback';
+  }
 
   return (
     <div className="d-flex flex-column h-100">
@@ -320,6 +465,16 @@ export const AdminSubmissionDetail: React.FC<Props> = ({ submissionId, onBack })
         <Badge variant={STATUS_BADGE[submission.status] ?? 'secondary'}>
           {formatSubmissionStatusLabel(submission.status)}
         </Badge>
+        {curiePresentation.reviewStatusLabel && (
+          <Badge variant={curieStatusBadgeVariant(curiePresentation.reviewStatusLabel)}>
+            CURIE {curiePresentation.reviewStatusLabel}
+          </Badge>
+        )}
+        {curiePresentation.sourceLabel && (
+          <Badge variant={curiePresentation.sourceLabel === 'Human' ? 'secondary' : 'light'}>
+            Source: {curiePresentation.sourceLabel}
+          </Badge>
+        )}
       </div>
 
       {/* Body */}
@@ -340,10 +495,90 @@ export const AdminSubmissionDetail: React.FC<Props> = ({ submissionId, onBack })
           {/* Right: Feedback form (submitted) or past feedback (rejected) */}
           <div className="col-12 col-lg-6 mb-4">
             <Card className="shadow-sm">
-              <Card.Header title={isSubmitted ? 'Instructor Feedback' : 'Previous Feedback'} />
+              <Card.Header title={feedbackCardTitle} />
               <Card.Section>
-                {/* Past feedback for non-submitted (rejected/approved) */}
-                {!isSubmitted && submission.feedback && (
+                <InstructorCuriePanel
+                  presentation={displayedCuriePresentation}
+                  review={displayedStructuredReview}
+                  templateFields={submission.template_fields ?? {}}
+                  overrideEditing={overrideEditing}
+                />
+                {curiePresentation.formLocked && (
+                  <p className="text-muted small mb-0" data-testid="instructor-form-locked">
+                    Approve and Reject stay disabled until CURIE finishes or times out.
+                  </p>
+                )}
+                {curiePresentation.canPublish && !overrideEditing && (
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    className="mb-3 mr-2"
+                    disabled={publishCurieMut.isPending}
+                    onClick={handlePublishCurie}
+                  >
+                    {publishCurieMut.isPending ? 'Publishing…' : INSTRUCTOR_PUBLISH_ACTION}
+                  </Button>
+                )}
+                {publishCurieMut.isError && (
+                  <div className="alert alert-danger small" role="alert">
+                    {formatApiError(publishCurieMut.error, 'Failed to approve CURIE feedback.')}
+                  </div>
+                )}
+                {publishCurieMut.isSuccess && (
+                  <div className="alert alert-success small" role="status">
+                    CURIE feedback published.
+                  </div>
+                )}
+                {curiePresentation.canOverride && !overrideEditing && !feedbackSaved && (
+                  <Button
+                    variant="tertiary"
+                    size="sm"
+                    className="mb-3"
+                    disabled={publishCurieMut.isPending}
+                    onClick={() => {
+                      publishCurieMut.reset();
+                      feedbackMut.reset();
+                      setOverrideEditing(true);
+                    }}
+                  >
+                    {INSTRUCTOR_OVERRIDE_ACTION}
+                  </Button>
+                )}
+                {overrideEditing && (
+                  <Button
+                    variant="tertiary"
+                    size="sm"
+                    className="mb-3"
+                    disabled={feedbackMut.isPending}
+                    onClick={() => {
+                      feedbackMut.reset();
+                      setOverrideEditing(false);
+                    }}
+                  >
+                    Cancel override
+                  </Button>
+                )}
+                {showStructuredOverride && submission.curie_review && !feedbackSaved && (
+                  <StructuredOverrideEditor
+                    review={submission.curie_review}
+                    templateFields={submission.template_fields ?? {}}
+                    isSaving={feedbackMut.isPending}
+                    onSubmit={handleStructuredOverrideSubmit}
+                  />
+                )}
+                {feedbackMut.isError && (
+                  <div className="alert alert-danger small" role="alert">
+                    {formatApiError(feedbackMut.error, 'Failed to save feedback.')}
+                  </div>
+                )}
+                {feedbackSaved && (
+                  <div className="d-flex align-items-center text-success" role="status" style={{ gap: '.5rem' }}>
+                    <CheckCircle />
+                    <span>Feedback saved.</span>
+                  </div>
+                )}
+                {/* Past feedback for human-owned / non-CURIE finalized reviews */}
+                {showPreviousProjection && (
                   <div>
                     <Badge variant={FEEDBACK_BADGE[submission.feedback.status] ?? 'secondary'} className="mb-2">
                       {formatFeedbackStatusLabel(submission.feedback.status)}
@@ -381,15 +616,9 @@ export const AdminSubmissionDetail: React.FC<Props> = ({ submissionId, onBack })
                   <p className="text-muted small mb-0">No feedback recorded.</p>
                 )}
 
-                {/* Review form — only for submitted */}
-                {isSubmitted && (
-                  feedbackSaved ? (
-                    <div className="d-flex align-items-center text-success" style={{ gap: '0.5rem' }}>
-                      <CheckCircle />
-                      <span>Feedback saved.</span>
-                    </div>
-                  ) : (
-                    <>
+                {/* Review form — submitted and not pending-locked */}
+                {showGradingForm && !feedbackSaved && (
+                  <>
                       {rubricList.length > 0 && (
                         <div className="mb-4">
                           {rubricList.map((rubric, idx) => {
@@ -538,83 +767,79 @@ export const AdminSubmissionDetail: React.FC<Props> = ({ submissionId, onBack })
                         </div>
                       )}
 
-                      <Form.Group className="mb-3 mt-1">
-                        <div className="d-flex align-items-center mb-2">
-                          <Form.Label className="small font-weight-bold mb-0 mr-1">
-                            Instructor Comment
-                          </Form.Label>
-                          <OverlayTrigger
-                            placement="top"
-                            trigger={['hover', 'focus', 'click']}
-                            rootClose
-                            overlay={(
-                              <Tooltip
-                                id="instructor-comment-formatting-note"
-                                className="tas-instructor-comment-info-tooltip"
-                              >
-                                {INSTRUCTOR_COMMENT_FORMATTING_NOTE}
-                              </Tooltip>
+                    <Form.Group className="mb-3 mt-1">
+                      <div className="d-flex align-items-center mb-2">
+                        <Form.Label className="small font-weight-bold mb-0 mr-1">
+                          Instructor Comment
+                        </Form.Label>
+                        <OverlayTrigger
+                          placement="top"
+                          trigger={['hover', 'focus', 'click']}
+                          rootClose
+                          overlay={(
+                            <Tooltip
+                              id="instructor-comment-formatting-note"
+                              className="tas-instructor-comment-info-tooltip"
+                            >
+                              {INSTRUCTOR_COMMENT_FORMATTING_NOTE}
+                            </Tooltip>
                             )}
-                          >
-                            <IconButton
-                              src={InfoOutline}
-                              alt="About Instructor Comment formatting and predefined feedback"
-                              size="inline"
-                              variant="secondary"
-                            />
-                          </OverlayTrigger>
-                        </div>
-                        <InstructorCommentEditor
-                          value={comment}
-                          onChange={setComment}
-                          placeholder="Leave feedback for the student…"
-                        />
-                        <div className="small text-muted mt-1">(Editable by the instructor)</div>
-                        {comment.length >= COMMENT_SOFT_WARN_LENGTH && (
-                          <div className="small text-warning mt-1">
-                            This comment is very long (50,000+ characters). It will still be saved.
-                          </div>
-                        )}
-                      </Form.Group>
+                        >
+                          <IconButton
+                            src={InfoOutline}
+                            alt="About Instructor Comment formatting and predefined feedback"
+                            size="inline"
+                            variant="secondary"
+                          />
+                        </OverlayTrigger>
+                      </div>
+                      <InstructorCommentEditor
+                        value={comment}
+                        onChange={setComment}
+                        placeholder="Leave feedback for the student…"
+                      />
+                      <div className="small text-muted mt-1">(Editable by the instructor)</div>
+                      {comment.length >= COMMENT_SOFT_WARN_LENGTH && (
+                      <div className="small text-warning mt-1">
+                        This comment is very long (50,000+ characters). It will still be saved.
+                      </div>
+                      )}
+                    </Form.Group>
 
                       {/* Approve / Reject buttons */}
-                      <div className="d-flex" style={{ gap: '0.5rem' }}>
-                        {(
-                          [
-                            { status: 'approved', label: 'Approve', variant: 'brand' },
-                            { status: 'rejected', label: 'Reject', variant: 'outline-danger' },
-                          ] as const
-                        ).map(({ status, label, variant }) => (
-                          <Button
-                            key={status}
-                            variant={variant}
-                            onClick={() => handleFeedbackSubmit(status)}
-                            disabled={feedbackMut.isPending}
-                          >
-                            {feedbackMut.isPending && feedbackMut.variables?.feedbackStatus === status
-                              ? <Spinner animation="border" size="sm" screenReaderText="Saving" />
-                              : label}
-                          </Button>
-                        ))}
-                      </div>
+                    <div className="d-flex" style={{ gap: '0.5rem' }}>
+                      {(
+                        [
+                          { status: 'approved', label: 'Approve', variant: 'brand' },
+                          { status: 'rejected', label: 'Reject', variant: 'outline-danger' },
+                        ] as const
+                      ).map(({ status, label, variant }) => (
+                        <Button
+                          key={status}
+                          variant={variant}
+                          onClick={() => handleFeedbackSubmit(status)}
+                          disabled={feedbackMut.isPending}
+                        >
+                          {feedbackMut.isPending && feedbackMut.variables?.feedbackStatus === status
+                            ? <Spinner animation="border" size="sm" screenReaderText="Saving" />
+                            : label}
+                        </Button>
+                      ))}
+                    </div>
 
-                      {feedbackMut.isError && (
-                        <div className="alert alert-danger mt-2 small">Failed to save feedback.</div>
-                      )}
-                    </>
-                  )
+                  </>
                 )}
               </Card.Section>
             </Card>
           </div>
         </div>
 
-        {/* Feedback history — always show if past feedback versions exist */}
-        {submission.feedback?.versions?.length > 0 && (
+        {/* Preserve prior feedback while suppressing only the current CURIE projection duplicate. */}
+        {feedbackHistoryVersions.length > 0 && (
           <Card className="shadow-sm mb-4">
             <Card.Header title="Feedback History" />
             <Card.Section>
-              {submission.feedback.versions.map((v: any) => (
+              {feedbackHistoryVersions.map((v: any) => (
                 <div
                   key={v.version_number}
                   className="mb-3 p-3 rounded"

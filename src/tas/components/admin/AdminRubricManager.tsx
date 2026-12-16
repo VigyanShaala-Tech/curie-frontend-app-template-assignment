@@ -10,12 +10,14 @@
  * The right panel lists existing rubrics with edit/deactivate actions.
  */
 
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Button, Badge, Spinner, Form, Alert,
 } from '@openedx/paragon';
-import { Add, ArrowBack, Close, Edit } from '@openedx/paragon/icons';
+import {
+  Add, ArrowBack, Close, Edit,
+} from '@openedx/paragon/icons';
 import { rubricsApi } from '../../services/api';
 import type { Rubric, RubricCriterion, RubricOption } from '../../types';
 import {
@@ -32,27 +34,33 @@ interface Props {
   onBack: () => void;
 }
 
-const EMPTY_OPTION: RubricOption = { name: '', marks: 0 };
-const EMPTY_CRITERION: RubricCriterion = {
-  criterion: '',
-  options: [{ ...EMPTY_OPTION }],
-  feedbacks: [],
-};
+let nextDraftKey = 0;
+
+function withDraftKey<T extends object>(value: T) {
+  nextDraftKey += 1;
+  return { ...value, draftKey: nextDraftKey };
+}
+
+const createOption = () => withDraftKey({ name: '', marks: 0 });
+
+function createCriterion(criterion: RubricCriterion) {
+  return withDraftKey({
+    criterion: criterion.criterion,
+    options: criterion.options.map(withDraftKey),
+    feedbacks: normalizeFeedbacks(criterion.feedbacks).map((text) => withDraftKey({ text })),
+  });
+}
 
 function emptyForm() {
   return {
     name: '',
-    criteria: [{
-      ...EMPTY_CRITERION,
-      options: [{ ...EMPTY_OPTION }],
-      feedbacks: [],
-    }] as RubricCriterion[],
+    criteria: [createCriterion({ criterion: '', options: [{ name: '', marks: 0 }] })],
   };
 }
 
 export const AdminRubricManager: React.FC<Props> = ({ onBack }) => {
   const qc = useQueryClient();
-  const [form, setForm] = useState(emptyForm());
+  const [form, setForm] = useState(emptyForm);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [error, setError] = useState('');
 
@@ -62,10 +70,9 @@ export const AdminRubricManager: React.FC<Props> = ({ onBack }) => {
   });
 
   const saveMut = useMutation({
-    mutationFn: (payload: { name: string; criteria: RubricCriterion[] }) =>
-      editingId
-        ? rubricsApi.update(editingId, payload)
-        : rubricsApi.create(payload),
+    mutationFn: (payload: { name: string; criteria: RubricCriterion[] }) => (editingId
+      ? rubricsApi.update(editingId, payload)
+      : rubricsApi.create(payload)),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['rubrics-all'] });
       setForm(emptyForm());
@@ -82,83 +89,78 @@ export const AdminRubricManager: React.FC<Props> = ({ onBack }) => {
 
   // ── Criterion helpers ──────────────────────────────────────────────────────
 
-  const setCriterionName = (ci: number, value: string) =>
-    setForm((prev) => {
-      const criteria = prev.criteria.map((c, i) => i === ci ? { ...c, criterion: value } : c);
-      return { ...prev, criteria };
-    });
+  const setCriterionName = (ci: number, value: string) => setForm((prev) => {
+    const criteria = prev.criteria.map((c, i) => (i === ci ? { ...c, criterion: value } : c));
+    return { ...prev, criteria };
+  });
 
-  const addCriterion = () =>
-    setForm((prev) => ({
-      ...prev,
-      criteria: [...prev.criteria, {
-        ...EMPTY_CRITERION,
-        options: [{ ...EMPTY_OPTION }],
-        feedbacks: [],
-      }],
-    }));
+  const addCriterion = () => {
+    const criterion = createCriterion({ criterion: '', options: [{ name: '', marks: 0 }] });
+    setForm((prev) => ({ ...prev, criteria: [...prev.criteria, criterion] }));
+  };
 
-  const removeCriterion = (ci: number) =>
-    setForm((prev) => ({ ...prev, criteria: prev.criteria.filter((_, i) => i !== ci) }));
+  const removeCriterion = (ci: number) => setForm((prev) => ({
+    ...prev,
+    criteria: prev.criteria.filter((_, i) => i !== ci),
+  }));
 
   // ── Option helpers ────────────────────────────────────────────────────────
 
-  const setOptionField = (ci: number, oi: number, field: keyof RubricOption, value: string | number) =>
+  const setOptionField = (ci: number, oi: number, field: keyof RubricOption, value: string | number) => {
     setForm((prev) => {
       const criteria = prev.criteria.map((c, i) => {
-        if (i !== ci) return c;
-        const options = c.options.map((o, j) => j === oi ? { ...o, [field]: value } : o);
+        if (i !== ci) { return c; }
+        const options = c.options.map((o, j) => (j === oi ? { ...o, [field]: value } : o));
         return { ...c, options };
       });
       return { ...prev, criteria };
     });
+  };
 
-  const addOption = (ci: number) =>
+  const addOption = (ci: number) => {
+    const option = createOption();
     setForm((prev) => {
-      const criteria = prev.criteria.map((c, i) =>
-        i === ci ? { ...c, options: [...c.options, { ...EMPTY_OPTION }] } : c,
-      );
+      const criteria = prev.criteria.map((c, i) => (i === ci ? { ...c, options: [...c.options, option] } : c));
       return { ...prev, criteria };
     });
+  };
 
-  const removeOption = (ci: number, oi: number) =>
-    setForm((prev) => {
-      const criteria = prev.criteria.map((c, i) => {
-        if (i !== ci) return c;
-        return { ...c, options: c.options.filter((_, j) => j !== oi) };
-      });
-      return { ...prev, criteria };
+  const removeOption = (ci: number, oi: number) => setForm((prev) => {
+    const criteria = prev.criteria.map((c, i) => {
+      if (i !== ci) { return c; }
+      return { ...c, options: c.options.filter((_, j) => j !== oi) };
     });
+    return { ...prev, criteria };
+  });
 
   // ── Feedbacks helpers (category-scoped, independent of options) ─────────
 
-  const setFeedbackText = (ci: number, fi: number, value: string) =>
-    setForm((prev) => {
-      const criteria = prev.criteria.map((c, i) => {
-        if (i !== ci) return c;
-        const feedbacks = normalizeFeedbacks(c.feedbacks).map((fb, j) => (j === fi ? value : fb));
-        return { ...c, feedbacks };
-      });
-      return { ...prev, criteria };
+  const setFeedbackText = (ci: number, fi: number, value: string) => setForm((prev) => {
+    const criteria = prev.criteria.map((c, i) => {
+      if (i !== ci) { return c; }
+      const feedbacks = c.feedbacks.map((fb, j) => (j === fi ? { ...fb, text: value } : fb));
+      return { ...c, feedbacks };
     });
+    return { ...prev, criteria };
+  });
 
-  const addFeedback = (ci: number) =>
+  const addFeedback = (ci: number) => {
+    const feedback = withDraftKey({ text: '' });
     setForm((prev) => {
-      const criteria = prev.criteria.map((c, i) => {
-        if (i !== ci) return c;
-        return { ...c, feedbacks: [...normalizeFeedbacks(c.feedbacks), ''] };
-      });
+      const criteria = prev.criteria.map((c, i) => (
+        i === ci ? { ...c, feedbacks: [...c.feedbacks, feedback] } : c
+      ));
       return { ...prev, criteria };
     });
+  };
 
-  const removeFeedback = (ci: number, fi: number) =>
-    setForm((prev) => {
-      const criteria = prev.criteria.map((c, i) => {
-        if (i !== ci) return c;
-        return { ...c, feedbacks: normalizeFeedbacks(c.feedbacks).filter((_, j) => j !== fi) };
-      });
-      return { ...prev, criteria };
+  const removeFeedback = (ci: number, fi: number) => setForm((prev) => {
+    const criteria = prev.criteria.map((c, i) => {
+      if (i !== ci) { return c; }
+      return { ...c, feedbacks: c.feedbacks.filter((_, j) => j !== fi) };
     });
+    return { ...prev, criteria };
+  });
 
   const handleFeedbackPaste = (ci: number, fi: number, pastedText: string) => {
     if (!/\r|\n/.test(pastedText)) {
@@ -168,12 +170,14 @@ export const AdminRubricManager: React.FC<Props> = ({ onBack }) => {
     if (lines.length === 0) {
       return true;
     }
+    const [firstLine, ...additionalLines] = lines;
+    const additionalFeedbacks = additionalLines.map((text) => withDraftKey({ text }));
     setForm((prev) => {
       const criteria = prev.criteria.map((c, i) => {
-        if (i !== ci) return c;
-        const feedbacks = [...normalizeFeedbacks(c.feedbacks)];
-        feedbacks[fi] = lines[0];
-        feedbacks.splice(fi + 1, 0, ...lines.slice(1));
+        if (i !== ci) { return c; }
+        const feedbacks = [...c.feedbacks];
+        feedbacks[fi] = { ...feedbacks[fi], text: firstLine };
+        feedbacks.splice(fi + 1, 0, ...additionalFeedbacks);
         return { ...c, feedbacks };
       });
       return { ...prev, criteria };
@@ -198,8 +202,8 @@ export const AdminRubricManager: React.FC<Props> = ({ onBack }) => {
     setError('');
     const criteria = form.criteria.map((c) => ({
       criterion: c.criterion.trim(),
-      options: c.options,
-      feedbacks: serializeFeedbacksForSave(normalizeFeedbacks(c.feedbacks)),
+      options: c.options.map(({ draftKey, ...option }) => option),
+      feedbacks: serializeFeedbacksForSave(c.feedbacks.map(({ text }) => text)),
     }));
     saveMut.mutate({ name: form.name.trim(), criteria });
   };
@@ -208,11 +212,7 @@ export const AdminRubricManager: React.FC<Props> = ({ onBack }) => {
     setEditingId(r.id);
     setForm({
       name: r.name,
-      criteria: r.criteria.map((c) => ({
-        ...c,
-        options: [...c.options],
-        feedbacks: normalizeFeedbacks(c.feedbacks),
-      })),
+      criteria: r.criteria.map(createCriterion),
     });
     setError('');
   };
@@ -223,8 +223,12 @@ export const AdminRubricManager: React.FC<Props> = ({ onBack }) => {
     setError('');
   };
 
-  const rubrics = data?.results ?? [];
+  const rubrics = useMemo(() => data?.results.map((rubric) => ({
+    rubric,
+    criteria: rubric.criteria.map(createCriterion),
+  })) ?? [], [data]);
   const categoryMarksInvalid = hasInvalidCategoryMarks(form.criteria);
+  const saveLabel = editingId ? 'Save Changes' : 'Create Rubric';
 
   return (
     <div className="d-flex flex-column">
@@ -248,9 +252,7 @@ export const AdminRubricManager: React.FC<Props> = ({ onBack }) => {
             <Form.Control
               size="sm"
               value={form.name}
-              onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
-                setForm((p) => ({ ...p, name: e.target.value }))
-              }
+              onChange={(e: React.ChangeEvent<HTMLInputElement>) => setForm((p) => ({ ...p, name: e.target.value }))}
               placeholder="e.g. Essay Rubric"
             />
           </Form.Group>
@@ -266,22 +268,20 @@ export const AdminRubricManager: React.FC<Props> = ({ onBack }) => {
             const marksValidation = validateCategoryMarks(criterion.options);
 
             return (
-            <div
-              key={ci}
-              className="mb-3 p-3 rounded border"
-              style={{ background: '#f8f9fa' }}
-            >
-              <div className="d-flex align-items-center mb-2" style={{ gap: '0.5rem' }}>
-                <Form.Control
-                  size="sm"
-                  value={criterion.criterion}
-                  onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
-                    setCriterionName(ci, e.target.value)
-                  }
-                  placeholder={`Category ${ci + 1} name`}
-                  style={{ flex: 1 }}
-                />
-                {form.criteria.length > 1 && (
+              <div
+                key={criterion.draftKey}
+                className="mb-3 p-3 rounded border"
+                style={{ background: '#f8f9fa' }}
+              >
+                <div className="d-flex align-items-center mb-2" style={{ gap: '0.5rem' }}>
+                  <Form.Control
+                    size="sm"
+                    value={criterion.criterion}
+                    onChange={(e: React.ChangeEvent<HTMLInputElement>) => setCriterionName(ci, e.target.value)}
+                    placeholder={`Category ${ci + 1} name`}
+                    style={{ flex: 1 }}
+                  />
+                  {form.criteria.length > 1 && (
                   <Button
                     variant="tertiary"
                     size="sm"
@@ -291,34 +291,30 @@ export const AdminRubricManager: React.FC<Props> = ({ onBack }) => {
                   >
                     {' '}
                   </Button>
-                )}
-              </div>
+                  )}
+                </div>
 
-              {/* Options */}
-              <div className="mb-2">
-                {criterion.options.map((opt, oi) => (
-                  <div key={oi} className="d-flex align-items-center mb-1" style={{ gap: '0.4rem' }}>
-                    <Form.Control
-                      size="sm"
-                      value={opt.name}
-                      onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
-                        setOptionField(ci, oi, 'name', e.target.value)
-                      }
-                      placeholder="Criteria label"
-                      style={{ flex: 2 }}
-                    />
-                    <Form.Control
-                      size="sm"
-                      type="number"
-                      min={0}
-                      value={opt.marks}
-                      onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
-                        setOptionField(ci, oi, 'marks', Number(e.target.value))
-                      }
-                      placeholder="Marks"
-                      style={{ flex: 1 }}
-                    />
-                    {criterion.options.length > 1 && (
+                {/* Options */}
+                <div className="mb-2">
+                  {criterion.options.map((opt, oi) => (
+                    <div key={opt.draftKey} className="d-flex align-items-center mb-1" style={{ gap: '0.4rem' }}>
+                      <Form.Control
+                        size="sm"
+                        value={opt.name}
+                        onChange={(e: React.ChangeEvent<HTMLInputElement>) => setOptionField(ci, oi, 'name', e.target.value)}
+                        placeholder="Criteria label"
+                        style={{ flex: 2 }}
+                      />
+                      <Form.Control
+                        size="sm"
+                        type="number"
+                        min={0}
+                        value={opt.marks}
+                        onChange={(e: React.ChangeEvent<HTMLInputElement>) => setOptionField(ci, oi, 'marks', Number(e.target.value))}
+                        placeholder="Marks"
+                        style={{ flex: 1 }}
+                      />
+                      {criterion.options.length > 1 && (
                       <Button
                         variant="tertiary"
                         size="sm"
@@ -328,69 +324,69 @@ export const AdminRubricManager: React.FC<Props> = ({ onBack }) => {
                       >
                         {' '}
                       </Button>
-                    )}
-                  </div>
-                ))}
-              </div>
-
-              <div
-                className={`small mt-1 ${marksValidation.isValid ? 'text-success' : 'text-muted'}`}
-              >
-                Category Total:
-                {' '}
-                {marksValidation.total}
-                {' '}
-                / 10
-              </div>
-              {marksValidation.error && (
-                <div className="small text-danger mt-1">{marksValidation.error}</div>
-              )}
-
-              <Button variant="tertiary" size="sm" iconBefore={Add} onClick={() => addOption(ci)} className="mt-2">
-                <span style={{ fontSize: 12 }}>Add Criteria</span>
-              </Button>
-
-              <div className="border-top mt-3 pt-3">
-                <div className="mb-2">
-                  <span className="small font-weight-bold">Feedback</span>
+                      )}
+                    </div>
+                  ))}
                 </div>
 
-                {normalizeFeedbacks(criterion.feedbacks).map((fb, fi) => (
-                  <div key={fi} className="d-flex align-items-start mb-2" style={{ gap: '0.4rem' }}>
-                    <Form.Control
-                      as="textarea"
-                      rows={2}
-                      size="sm"
-                      value={fb}
-                      onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) =>
-                        setFeedbackText(ci, fi, e.target.value)
-                      }
-                      onPaste={(e: React.ClipboardEvent<HTMLTextAreaElement>) => {
-                        const pasted = e.clipboardData.getData('text');
-                        if (handleFeedbackPaste(ci, fi, pasted)) {
-                          e.preventDefault();
-                        }
-                      }}
-                      placeholder="Predefined feedback text"
-                      style={{ flex: 1 }}
-                    />
-                    <Button
-                      variant="tertiary"
-                      size="sm"
-                      iconBefore={Close}
-                      onClick={() => removeFeedback(ci, fi)}
-                      className="text-muted"
-                    >
-                      {' '}
-                    </Button>
-                  </div>
-                ))}
+                <div
+                  className={`small mt-1 ${marksValidation.isValid ? 'text-success' : 'text-muted'}`}
+                >
+                  Category Total:
+                  {' '}
+                  {marksValidation.total}
+                  {' '}
+                  / 10
+                </div>
+                {marksValidation.error && (
+                <div className="small text-danger mt-1">{marksValidation.error}</div>
+                )}
 
-                <Button variant="tertiary" size="sm" iconBefore={Add} onClick={() => addFeedback(ci)}>
-                  <span style={{ fontSize: 12 }}>Add Feedback</span>
+                <Button variant="tertiary" size="sm" iconBefore={Add} onClick={() => addOption(ci)} className="mt-2">
+                  <span style={{ fontSize: 12 }}>Add Criteria</span>
                 </Button>
+
+                <div className="border-top mt-3 pt-3">
+                  <div className="mb-2">
+                    <span className="small font-weight-bold">Feedback</span>
+                  </div>
+
+                  {criterion.feedbacks.map((fb, fi) => (
+                    <div key={fb.draftKey} className="d-flex align-items-start mb-2" style={{ gap: '0.4rem' }}>
+                      <Form.Control
+                        as="textarea"
+                        rows={2}
+                        size="sm"
+                        value={fb.text}
+                        onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => {
+                          setFeedbackText(ci, fi, e.target.value);
+                        }}
+                        onPaste={(e: React.ClipboardEvent<HTMLTextAreaElement>) => {
+                          const pasted = e.clipboardData.getData('text');
+                          if (handleFeedbackPaste(ci, fi, pasted)) {
+                            e.preventDefault();
+                          }
+                        }}
+                        placeholder="Predefined feedback text"
+                        style={{ flex: 1 }}
+                      />
+                      <Button
+                        variant="tertiary"
+                        size="sm"
+                        iconBefore={Close}
+                        onClick={() => removeFeedback(ci, fi)}
+                        className="text-muted"
+                      >
+                        {' '}
+                      </Button>
+                    </div>
+                  ))}
+
+                  <Button variant="tertiary" size="sm" iconBefore={Add} onClick={() => addFeedback(ci)}>
+                    <span style={{ fontSize: 12 }}>Add Feedback</span>
+                  </Button>
+                </div>
               </div>
-            </div>
             );
           })}
 
@@ -404,7 +400,7 @@ export const AdminRubricManager: React.FC<Props> = ({ onBack }) => {
             >
               {saveMut.isPending
                 ? <Spinner animation="border" size="sm" screenReaderText="Saving" />
-                : editingId ? 'Save Changes' : 'Create Rubric'}
+                : saveLabel}
             </Button>
             {editingId && (
               <Button variant="tertiary" size="sm" iconBefore={Close} onClick={cancelEdit}>
@@ -429,7 +425,7 @@ export const AdminRubricManager: React.FC<Props> = ({ onBack }) => {
           )}
 
           <div className="d-flex flex-column" style={{ gap: '0.75rem' }}>
-            {rubrics.map((r) => (
+            {rubrics.map(({ rubric: r, criteria }) => (
               <div
                 key={r.id}
                 className="bg-white rounded border p-3"
@@ -455,7 +451,7 @@ export const AdminRubricManager: React.FC<Props> = ({ onBack }) => {
                     iconBefore={Close}
                     className="text-danger"
                     onClick={() => {
-                      if (window.confirm(`Deactivate rubric "${r.name}"?`)) deleteMut.mutate(r.id);
+                      if (window.confirm(`Deactivate rubric "${r.name}"?`)) { deleteMut.mutate(r.id); }
                     }}
                     disabled={deleteMut.isPending || !r.is_active}
                   >
@@ -463,11 +459,11 @@ export const AdminRubricManager: React.FC<Props> = ({ onBack }) => {
                   </Button>
                 </div>
 
-                {r.criteria.map((c, ci) => (
-                  <div key={ci} className="mb-1" style={{ fontSize: 12 }}>
+                {criteria.map((c) => (
+                  <div key={c.draftKey} className="mb-1" style={{ fontSize: 12 }}>
                     <span className="font-weight-bold text-muted">{c.criterion}: </span>
                     {c.options.map((o, oi) => (
-                      <span key={oi} className="mr-2">
+                      <span key={o.draftKey} className="mr-2">
                         {o.name} <span className="text-muted">({o.marks} pts)</span>
                         {oi < c.options.length - 1 && ' · '}
                       </span>

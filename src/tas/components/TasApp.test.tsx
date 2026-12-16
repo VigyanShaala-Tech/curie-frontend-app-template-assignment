@@ -1,12 +1,14 @@
 import React from 'react';
-import { act, cleanup, render } from '@testing-library/react';
-import type { Submission, SubmissionFeedback } from '../types';
+import {
+  act, cleanup, fireEvent, render, screen,
+} from '@testing-library/react';
+import type { Submission, SubmissionFeedback, Template } from '../types';
 import { useTasStore } from '../store/tasStore';
 import { submissionsApi } from '../services/api';
 import { TasApp } from './TasApp';
 
 jest.mock('@openedx/paragon', () => {
-  const ReactActual = require('react');
+  const ReactActual = jest.requireActual('react');
   const Passthrough = ({ children }: { children?: React.ReactNode }) => ReactActual.createElement('div', null, children);
   const ModalDialog = Object.assign(Passthrough, {
     Header: Passthrough,
@@ -45,12 +47,22 @@ jest.mock('./SubmissionHistory', () => ({ SubmissionHistory: () => null }));
 jest.mock('./RequiredFieldsModal', () => ({ RequiredFieldsModal: () => null }));
 jest.mock('./BackNavigationModal', () => ({ BackNavigationModal: () => null }));
 jest.mock('./OptionalFieldsSubmitModal', () => ({ OptionalFieldsSubmitModal: () => null }));
-jest.mock('./ConfirmSubmitModal', () => ({ ConfirmSubmitModal: () => null }));
+jest.mock('./ConfirmSubmitModal', () => ({
+  ConfirmSubmitModal: ({ isOpen, onConfirmSubmit }: {
+    isOpen: boolean;
+    onConfirmSubmit: () => void;
+  }) => (isOpen ? (
+    <button type="button" onClick={onConfirmSubmit}>Confirm submission</button>
+  ) : null),
+}));
+jest.mock('./CurieReviewScreen', () => ({
+  CurieReviewScreen: () => <div>CURIE review</div>,
+}));
 
 const getSubmission = submissionsApi.get as jest.Mock;
 const getVersions = submissionsApi.getVersions as jest.Mock;
 
-const polls = new Map<number, () => void>();
+const polls: Map<number, () => void> = new Map();
 
 function installPollSpy() {
   const realSetInterval = window.setInterval.bind(window);
@@ -311,6 +323,66 @@ describe('TasApp submission refresh', () => {
     });
     await flushMicrotasks();
     expect(getSubmission).toHaveBeenCalledTimes(2);
+  });
+
+  it('submits a saved answer that fits at a smaller font and hydrates the complete review', async () => {
+    const answers = { goal: 'This saved answer needs a smaller font to fit the worksheet.' };
+    const template: Template = {
+      id: '1',
+      template_type_id: '1',
+      name: 'Worksheet',
+      description: '',
+      image_url: '',
+      image_width: 794,
+      image_height: 1123,
+      thumbnail_url: '',
+      fields: [{
+        id: 'goal', label: 'Goal', type: 'text', required: true, fontSize: 12,
+      }],
+      field_positions: {
+        goal: {
+          x: 0, y: 0, width: 40, height: 10,
+        },
+      },
+      is_public: false,
+      is_active: true,
+      created_by: '',
+      created_at: '',
+      updated_at: '',
+    };
+    jest.spyOn(HTMLElement.prototype, 'scrollHeight', 'get')
+      .mockImplementation(function height(this: HTMLElement) {
+        if (!this.textContent || !answers.goal.startsWith(this.textContent)) {
+          return 0;
+        }
+        return parseFloat(this.style.fontSize) > 4 && this.textContent.length > 10 ? 10_000 : 5;
+      });
+    const draft = makeSubmission({ status: 'draft', form_data: answers });
+    const detail = makeSubmission({
+      form_data: answers, version_number: 3, curie_review_status: 'pending_evaluation',
+    });
+    seed(draft);
+    useTasStore.setState({ selectedTemplate: template, formData: answers, isSaving: false });
+    const patch = submissionsApi.patch as jest.Mock;
+    const submit = submissionsApi.submit as jest.Mock;
+    patch.mockResolvedValueOnce(draft);
+    submit.mockResolvedValueOnce({
+      id: detail.id,
+      status: detail.status,
+      version_number: detail.version_number,
+      submitted_at: detail.submitted_at,
+      pdf_url: detail.pdf_url,
+    });
+    getSubmission.mockResolvedValueOnce(detail);
+
+    render(<TasApp />);
+    fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm submission' }));
+
+    await screen.findByText('CURIE review');
+    expect(submit).toHaveBeenCalledWith(draft.id, answers);
+    expect(getSubmission).toHaveBeenCalledWith(draft.id);
+    expect(useTasStore.getState().submission).toEqual(detail);
   });
 
   it('removes the focus listener and interval on unmount', async () => {

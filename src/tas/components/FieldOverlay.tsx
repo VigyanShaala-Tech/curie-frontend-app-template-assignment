@@ -14,17 +14,13 @@ interface FieldOverlayProps {
   field: FormField;
   position: FieldPosition;
   isSelected: boolean;
-  imageWidth?: number;
-  imageHeight?: number;
-  offsetX?: number;
-  offsetY?: number;
   actualImageWidth: number;
   actualImageHeight: number;
   isReadOnly?: boolean;
+  formDataOverride?: Record<string, string>;
 }
 
-const CAPACITY_WARNING =
-  'This field has reached its maximum capacity.';
+const CAPACITY_WARNING = 'This field has reached its maximum capacity.';
 
 export const FieldOverlay: React.FC<FieldOverlayProps> = ({
   field,
@@ -33,52 +29,60 @@ export const FieldOverlay: React.FC<FieldOverlayProps> = ({
   actualImageWidth,
   actualImageHeight,
   isReadOnly = false,
+  formDataOverride,
 }) => {
   const {
-    openFieldEditor, formData, isMobile, submission, fieldCapacityFull,
-    editorDraft, isFieldEditorOpen,
+    openFieldEditor, formData, isMobile, fieldCapacityFull, editorDraft, isFieldEditorOpen,
   } = useTasStore();
 
   const layout = resolveFieldLayout(field, position, actualImageWidth, actualImageHeight);
-  const committedValue = formData[field.id] ?? '';
-  const fieldValue = isFieldEditorOpen && editorDraft?.fieldId === field.id
-    ? editorDraft.value
-    : committedValue;
-  const displayFontSize = resolveFittingFontSize(fieldValue, layout);
-  const engineMin = getEngineMinFontSize();
-  const paintScale = fieldPaintScale(displayFontSize, engineMin);
-  const needsScale = paintScale < 1;
+  const committedValue = (formDataOverride ?? formData)[field.id] ?? '';
+  const previewEditorDraft = !isReadOnly && !formDataOverride
+    && isFieldEditorOpen && editorDraft?.fieldId === field.id;
+  const fieldValue = previewEditorDraft ? editorDraft.value : committedValue;
   const hasValue = fieldValue.trim().length > 0;
-  const isSubmitted = submission?.status === 'submitted';
-  const isInactive = isReadOnly || isSubmitted;
+  const isInactive = isReadOnly;
   const isCapacityFull = Boolean(fieldCapacityFull[field.id]);
 
   const handleClick = (e: React.MouseEvent) => {
     e.stopPropagation();
-    if (!isInactive) openFieldEditor(field.id);
+    if (!isInactive) { openFieldEditor(field.id); }
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (!isInactive && (e.key === 'Enter' || e.key === ' ')) {
+      e.preventDefault();
+      openFieldEditor(field.id);
+    }
   };
 
   const isEmptyPlaceholder = !isInactive && !isSelected && !hasValue;
 
-  const borderColor = isInactive
-    ? 'transparent'
-    : isSelected
-    ? '#3b82f6'
-    : hasValue
-    ? '#22c55e'
-    : '#d1d5db';
+  let borderColor = '#d1d5db';
+  if (isInactive) {
+    borderColor = 'transparent';
+  } else if (isSelected) {
+    borderColor = '#3b82f6';
+  } else if (hasValue) {
+    borderColor = '#22c55e';
+  }
 
   const borderWidth = isEmptyPlaceholder ? 1 : 2;
   const borderStyle = isEmptyPlaceholder ? 'dashed' : 'solid';
 
-  const bgColor = isInactive
-    ? 'transparent'
-    : isSelected
-    ? 'rgba(59,130,246,0.1)'
-    : hasValue
-    ? 'rgba(34,197,94,0.08)'
-    : 'rgba(255,255,255,0.15)';
+  let bgColor = 'rgba(255,255,255,0.15)';
+  if (isInactive) {
+    bgColor = 'transparent';
+  } else if (isSelected) {
+    bgColor = 'rgba(59,130,246,0.1)';
+  } else if (hasValue) {
+    bgColor = 'rgba(34,197,94,0.08)';
+  }
 
+  const displayFontSize = resolveFittingFontSize(fieldValue, layout);
+  const engineMin = getEngineMinFontSize();
+  const paintScale = fieldPaintScale(displayFontSize, engineMin);
+  const needsScale = paintScale < 1;
   const textStyles = fieldTextStyle(
     needsScale
       ? { ...layout, fontSize: engineMin, padding: layout.padding / paintScale }
@@ -88,6 +92,11 @@ export const FieldOverlay: React.FC<FieldOverlayProps> = ({
   return (
     <div
       onClick={handleClick}
+      onKeyDown={handleKeyDown}
+      role="button"
+      tabIndex={isInactive ? -1 : 0}
+      aria-disabled={isInactive}
+      aria-label={isInactive ? undefined : `Edit ${field.label}`}
       style={{
         position: 'absolute',
         left: `${position.x}%`,

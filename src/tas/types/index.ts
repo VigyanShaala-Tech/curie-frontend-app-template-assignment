@@ -24,12 +24,33 @@ export interface TemplateTypesResponse {
 export interface FormField {
   id: string;
   label: string;
-  type: 'text' | 'textarea' | 'number' | 'date' | 'select' | 'checkbox' | 'radio';
+  type:
+  | 'text'
+  | 'textarea'
+  | 'number'
+  | 'date'
+  | 'select'
+  | 'checkbox'
+  | 'radio';
   required: boolean;
   options?: string[];
   placeholder?: string;
   fontSize?: number; // default font size in px (default 14)
   maxChars?: number; // max character limit (default 60)
+  /** Optional reusable learner-form grouping. Blank means a one-field section. */
+  section?: string;
+  /** Presentation for the containing section. Defaults to cards. */
+  displayStyle?: 'cards' | 'table' | 'stages';
+  /** Instructions shown once for the active learner step. */
+  sectionInstruction?: string;
+  /** Field-specific guidance shown next to the answer control. */
+  guidance?: string;
+  /** Table metadata; both values are required when displayStyle is table. */
+  tableRow?: string;
+  tableColumn?: string;
+  /** Stage metadata; both values are required when displayStyle is stages. */
+  stage?: string;
+  stageOrder?: number;
 }
 
 export interface FieldPosition {
@@ -84,11 +105,16 @@ export interface BlockTemplatesResponse {
   usage_key: string;
   course_id: string;
   templates: TemplateBlockItem[];
+  resumeBuilderLaunchUrl?: string;
 }
 
 // ─── Submissions (tas_submissions) ────────────────────────────────────────────
 
 export type SubmissionStatus = 'draft' | 'submitted' | 'rejected' | 'approved';
+export type FeedbackSource = 'human' | 'curie';
+export type CurieReviewStatus = 'pending_evaluation' | 'ready' | 'failed';
+export type CurieVerdict = 'accepted' | 'rejected';
+export type FieldColor = 'needs_revision' | 'could_improve' | 'good' | null;
 
 // ─── Rubrics ──────────────────────────────────────────────────────────────────
 
@@ -124,11 +150,56 @@ export interface RubricFeedbackEntry {
   score: number | null;
 }
 
+export interface CurieFieldFeedback {
+  field_id: string;
+  weight: number;
+  comment: string;
+  color?: FieldColor;
+  criterion_scores?: Array<{
+    criterion: string;
+    score: number;
+    max_score: number;
+  }>;
+}
+
+export interface CurieCriterionScore {
+  criterion: string;
+  score: number;
+  max_score: number;
+}
+
+export interface StructuredFeedback {
+  schema_version?: number;
+  verdict?: CurieVerdict | null;
+  gate_criterion_scores: CurieCriterionScore[];
+  field_feedback: CurieFieldFeedback[];
+  overall_feedback: string;
+}
+
 export interface SubmissionFeedback {
   status: 'pending' | 'approved' | 'rejected';
   comment: string;
   rubrics?: RubricFeedbackEntry[];
   total?: number;
+  source?: FeedbackSource;
+  verdict?: CurieVerdict | null;
+  field_feedback?: CurieFieldFeedback[];
+  star_rating?: number | null;
+  structured_feedback?: StructuredFeedback;
+}
+
+export interface LearnerCurieReview {
+  status: CurieReviewStatus;
+  awaiting_instructor_approval?: boolean;
+  verdict: CurieVerdict | null;
+  overall_feedback: string;
+  field_feedback: CurieFieldFeedback[];
+  star_rating: number | null;
+  is_slow_pending: boolean;
+  submission_version_number: number;
+  error_detail: string;
+  requested_at: string | null;
+  completed_at: string | null;
 }
 
 export interface Submission {
@@ -143,6 +214,12 @@ export interface Submission {
   submitted_at: string | null;
   pdf_url: string;
   feedback?: SubmissionFeedback | null;
+  curie_review_status?: CurieReviewStatus | null;
+  awaiting_instructor_approval?: boolean;
+  is_slow_pending?: boolean;
+  submission_attempt_count?: number;
+  at_max_attempts?: boolean;
+  reattempt_baseline?: Record<string, string> | null;
   created_at: string;
   updated_at: string;
 }
@@ -158,6 +235,13 @@ export interface SubmissionVersion {
   instructor_comment: string;
   pdf_url: string | null;
   download_url: string | null;
+  attempt_number?: number | null;
+  curie_review_status?: CurieReviewStatus | null;
+  awaiting_instructor_approval?: boolean;
+  feedback_source?: FeedbackSource | null;
+  verdict?: CurieVerdict | null;
+  star_rating?: number | null;
+  field_feedback?: CurieFieldFeedback[];
   /** Legacy fields retained for older callers / instructor table field counts. */
   form_data?: Record<string, string>;
   saved_at?: string;

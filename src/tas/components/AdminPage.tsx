@@ -15,6 +15,7 @@ export const AdminPage: React.FC = () => {
   const mfeContext = useTasStore((s) => s.mfeContext);
 
   useEffect(() => {
+    // eslint-disable-next-line no-underscore-dangle -- The LMS injects this global name.
     const injected = (window as any).__TAS_CONTEXT__;
     const user = getAuthenticatedUser();
     const params = new URLSearchParams(window.location.search);
@@ -31,7 +32,7 @@ export const AdminPage: React.FC = () => {
     });
   }, [setMfeContext]);
 
-  if (!mfeContext) return null;
+  if (!mfeContext) { return null; }
 
   return <AdminApp />;
 };
