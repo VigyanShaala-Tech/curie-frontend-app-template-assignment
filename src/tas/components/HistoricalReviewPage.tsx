@@ -4,6 +4,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
+import { ASSIGNMENT_RETURN_FROM_HISTORY } from '../utils/studentSubmissionRoutes';
 import { useTasStore } from '../store/tasStore';
 import { submissionsApi } from '../services/api';
 import {
@@ -246,7 +247,7 @@ export const HistoricalReviewPage: React.FC = () => {
           attemptNumber={versionSummary?.attempt_number}
           onBack={() => navigate(
             `/submission/${encodeURIComponent(usageKey)}`,
-            { replace: true },
+            { replace: true, state: ASSIGNMENT_RETURN_FROM_HISTORY },
           )}
           onRequestSubmit={() => undefined}
           reviewLabel={humanStructuredReview ? 'Instructor Review' : 'Curie Review'}

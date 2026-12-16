@@ -4,9 +4,12 @@ import { PENDING_POLL_INTERVAL_MS } from '../lifecycle/constants';
 interface Options<T> {
   enabled: boolean;
   isPending: boolean;
+  observePending?: boolean;
   fetcher: () => Promise<T>;
   onResult: (value: T) => void;
   intervalMs?: number;
+  maxIntervalMs?: number;
+  refreshKey?: string;
   /** Submission plus attempt/version identity. Changing it resets live-failure memory. */
   identity?: string | number | null;
 }
@@ -20,9 +23,12 @@ interface Options<T> {
 export function usePendingReviewPolling<T>({
   enabled,
   isPending,
+  observePending = isPending,
   fetcher,
   onResult,
   intervalMs = PENDING_POLL_INTERVAL_MS,
+  maxIntervalMs = intervalMs,
+  refreshKey,
   identity = null,
 }: Options<T>): { observedPending: boolean } {
   const [observedPending, setObservedPending] = useState(false);
@@ -36,10 +42,10 @@ export function usePendingReviewPolling<T>({
   }, [identity]);
 
   useEffect(() => {
-    if (isPending) {
+    if (observePending) {
       setObservedPending(true);
     }
-  }, [isPending, identity]);
+  }, [observePending, identity]);
 
   useEffect(() => {
     if (!enabled) {
@@ -50,7 +56,16 @@ export function usePendingReviewPolling<T>({
     let requestId = 0;
     let intervalId: ReturnType<typeof setInterval> | undefined;
 
+    let activeIntervalMs = intervalMs;
+    let pollsAtCurrentInterval = 0;
+    let slowRefreshInFlight = false;
+    const usesBackoff = isPending && maxIntervalMs > intervalMs;
+
     const refresh = () => {
+      if (document.hidden || (usesBackoff && slowRefreshInFlight)) {
+        return;
+      }
+      slowRefreshInFlight = usesBackoff;
       const id = requestId + 1;
       requestId = id;
       fetcherRef.current()
@@ -59,24 +74,40 @@ export function usePendingReviewPolling<T>({
             onResultRef.current(value);
           }
         })
-        .catch(() => {});
+        .catch(() => {})
+        .finally(() => {
+          slowRefreshInFlight = false;
+        });
+    };
+
+    const poll = () => {
+      if (document.hidden || (usesBackoff && slowRefreshInFlight)) {
+        return;
+      }
+      refresh();
+      pollsAtCurrentInterval += 1;
+      if (activeIntervalMs < maxIntervalMs && pollsAtCurrentInterval === 2) {
+        clearInterval(intervalId);
+        activeIntervalMs = Math.min(activeIntervalMs * 2, maxIntervalMs);
+        pollsAtCurrentInterval = 0;
+        intervalId = setInterval(poll, activeIntervalMs);
+      }
     };
 
     refresh();
     if (isPending) {
-      intervalId = setInterval(refresh, intervalMs);
+      intervalId = setInterval(poll, activeIntervalMs);
     }
-    const onFocus = () => refresh();
-    window.addEventListener('focus', onFocus);
+    window.addEventListener('focus', refresh);
 
     return () => {
       cancelled = true;
       if (intervalId) {
         clearInterval(intervalId);
       }
-      window.removeEventListener('focus', onFocus);
+      window.removeEventListener('focus', refresh);
     };
-  }, [enabled, isPending, intervalMs, identity]);
+  }, [enabled, isPending, intervalMs, maxIntervalMs, identity, refreshKey]);
 
   return { observedPending };
 }

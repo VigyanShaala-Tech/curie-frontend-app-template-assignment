@@ -367,12 +367,18 @@ export const submissionsApi = {
   submit: async (
     id: string,
     form_data: Record<string, string>,
-  ): Promise<Submission> => {
+  ): Promise<Pick<Submission, 'id' | 'status' | 'version_number' | 'submitted_at' | 'pdf_url'>> => {
     const { data } = await http().post(
       `${tasBase()}/student-submission/${id}/submit/`,
       { form_data },
     );
-    return mapSubmission(data);
+    return {
+      id: String(data.id),
+      status: data.status,
+      version_number: data.version_number,
+      submitted_at: data.submitted_at,
+      pdf_url: data.pdf_url ?? '',
+    };
   },
 
   getPdf: async (id: string): Promise<PdfStatusResponse> => {

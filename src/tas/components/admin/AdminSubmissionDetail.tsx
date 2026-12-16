@@ -14,7 +14,7 @@ import {
   Button, Badge, Spinner, Form, Card, IconButton, OverlayTrigger, Tooltip,
 } from '@openedx/paragon';
 import { ArrowBack, CheckCircle, InfoOutline } from '@openedx/paragon/icons';
-import { adminSubmissionsApi } from '../../services/api';
+import { adminSubmissionsApi, formatApiError } from '../../services/api';
 import { useTasStore } from '../../store/tasStore';
 import { usePendingReviewPolling } from '../../hooks/usePendingReviewPolling';
 import type {
@@ -237,6 +237,7 @@ export const AdminSubmissionDetail: React.FC<Props> = ({ submissionId, onBack })
     }),
     onSuccess: () => {
       setFeedbackSaved(true);
+      setOverrideEditing(false);
       queryClient.invalidateQueries({ queryKey: ['admin-submission-detail', submissionId] });
       queryClient.invalidateQueries({ queryKey: ['admin-submissions', usageKey] });
     },
@@ -244,9 +245,11 @@ export const AdminSubmissionDetail: React.FC<Props> = ({ submissionId, onBack })
 
   const publishCurieMut = useMutation({
     mutationFn: () => adminSubmissionsApi.publishCurieReview(submissionId),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['admin-submission-detail', submissionId] });
-      queryClient.invalidateQueries({ queryKey: ['admin-submissions', usageKey] });
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['admin-submission-detail', submissionId] }),
+        queryClient.invalidateQueries({ queryKey: ['admin-submissions', usageKey] }),
+      ]);
     },
   });
 
@@ -516,12 +519,27 @@ export const AdminSubmissionDetail: React.FC<Props> = ({ submissionId, onBack })
                     {publishCurieMut.isPending ? 'Publishing…' : INSTRUCTOR_PUBLISH_ACTION}
                   </Button>
                 )}
+                {publishCurieMut.isError && (
+                  <div className="alert alert-danger small" role="alert">
+                    {formatApiError(publishCurieMut.error, 'Failed to approve CURIE feedback.')}
+                  </div>
+                )}
+                {publishCurieMut.isSuccess && (
+                  <div className="alert alert-success small" role="status">
+                    CURIE feedback published.
+                  </div>
+                )}
                 {curiePresentation.canOverride && !overrideEditing && !feedbackSaved && (
                   <Button
                     variant="tertiary"
                     size="sm"
                     className="mb-3"
-                    onClick={() => setOverrideEditing(true)}
+                    disabled={publishCurieMut.isPending}
+                    onClick={() => {
+                      publishCurieMut.reset();
+                      feedbackMut.reset();
+                      setOverrideEditing(true);
+                    }}
                   >
                     {INSTRUCTOR_OVERRIDE_ACTION}
                   </Button>
@@ -531,7 +549,11 @@ export const AdminSubmissionDetail: React.FC<Props> = ({ submissionId, onBack })
                     variant="tertiary"
                     size="sm"
                     className="mb-3"
-                    onClick={() => setOverrideEditing(false)}
+                    disabled={feedbackMut.isPending}
+                    onClick={() => {
+                      feedbackMut.reset();
+                      setOverrideEditing(false);
+                    }}
                   >
                     Cancel override
                   </Button>
@@ -543,6 +565,17 @@ export const AdminSubmissionDetail: React.FC<Props> = ({ submissionId, onBack })
                     isSaving={feedbackMut.isPending}
                     onSubmit={handleStructuredOverrideSubmit}
                   />
+                )}
+                {feedbackMut.isError && (
+                  <div className="alert alert-danger small" role="alert">
+                    {formatApiError(feedbackMut.error, 'Failed to save feedback.')}
+                  </div>
+                )}
+                {feedbackSaved && (
+                  <div className="d-flex align-items-center text-success" role="status" style={{ gap: '.5rem' }}>
+                    <CheckCircle />
+                    <span>Feedback saved.</span>
+                  </div>
                 )}
                 {/* Past feedback for human-owned / non-CURIE finalized reviews */}
                 {showPreviousProjection && (
@@ -584,14 +617,8 @@ export const AdminSubmissionDetail: React.FC<Props> = ({ submissionId, onBack })
                 )}
 
                 {/* Review form — submitted and not pending-locked */}
-                {showGradingForm && (
-                  feedbackSaved ? (
-                    <div className="d-flex align-items-center text-success" style={{ gap: '0.5rem' }}>
-                      <CheckCircle />
-                      <span>Feedback saved.</span>
-                    </div>
-                  ) : (
-                    <>
+                {showGradingForm && !feedbackSaved && (
+                  <>
                       {rubricList.length > 0 && (
                         <div className="mb-4">
                           {rubricList.map((rubric, idx) => {
@@ -740,71 +767,67 @@ export const AdminSubmissionDetail: React.FC<Props> = ({ submissionId, onBack })
                         </div>
                       )}
 
-                      <Form.Group className="mb-3 mt-1">
-                        <div className="d-flex align-items-center mb-2">
-                          <Form.Label className="small font-weight-bold mb-0 mr-1">
-                            Instructor Comment
-                          </Form.Label>
-                          <OverlayTrigger
-                            placement="top"
-                            trigger={['hover', 'focus', 'click']}
-                            rootClose
-                            overlay={(
-                              <Tooltip
-                                id="instructor-comment-formatting-note"
-                                className="tas-instructor-comment-info-tooltip"
-                              >
-                                {INSTRUCTOR_COMMENT_FORMATTING_NOTE}
-                              </Tooltip>
+                    <Form.Group className="mb-3 mt-1">
+                      <div className="d-flex align-items-center mb-2">
+                        <Form.Label className="small font-weight-bold mb-0 mr-1">
+                          Instructor Comment
+                        </Form.Label>
+                        <OverlayTrigger
+                          placement="top"
+                          trigger={['hover', 'focus', 'click']}
+                          rootClose
+                          overlay={(
+                            <Tooltip
+                              id="instructor-comment-formatting-note"
+                              className="tas-instructor-comment-info-tooltip"
+                            >
+                              {INSTRUCTOR_COMMENT_FORMATTING_NOTE}
+                            </Tooltip>
                             )}
-                          >
-                            <IconButton
-                              src={InfoOutline}
-                              alt="About Instructor Comment formatting and predefined feedback"
-                              size="inline"
-                              variant="secondary"
-                            />
-                          </OverlayTrigger>
-                        </div>
-                        <InstructorCommentEditor
-                          value={comment}
-                          onChange={setComment}
-                          placeholder="Leave feedback for the student…"
-                        />
-                        <div className="small text-muted mt-1">(Editable by the instructor)</div>
-                        {comment.length >= COMMENT_SOFT_WARN_LENGTH && (
-                          <div className="small text-warning mt-1">
-                            This comment is very long (50,000+ characters). It will still be saved.
-                          </div>
-                        )}
-                      </Form.Group>
+                        >
+                          <IconButton
+                            src={InfoOutline}
+                            alt="About Instructor Comment formatting and predefined feedback"
+                            size="inline"
+                            variant="secondary"
+                          />
+                        </OverlayTrigger>
+                      </div>
+                      <InstructorCommentEditor
+                        value={comment}
+                        onChange={setComment}
+                        placeholder="Leave feedback for the student…"
+                      />
+                      <div className="small text-muted mt-1">(Editable by the instructor)</div>
+                      {comment.length >= COMMENT_SOFT_WARN_LENGTH && (
+                      <div className="small text-warning mt-1">
+                        This comment is very long (50,000+ characters). It will still be saved.
+                      </div>
+                      )}
+                    </Form.Group>
 
                       {/* Approve / Reject buttons */}
-                      <div className="d-flex" style={{ gap: '0.5rem' }}>
-                        {(
-                          [
-                            { status: 'approved', label: 'Approve', variant: 'brand' },
-                            { status: 'rejected', label: 'Reject', variant: 'outline-danger' },
-                          ] as const
-                        ).map(({ status, label, variant }) => (
-                          <Button
-                            key={status}
-                            variant={variant}
-                            onClick={() => handleFeedbackSubmit(status)}
-                            disabled={feedbackMut.isPending}
-                          >
-                            {feedbackMut.isPending && feedbackMut.variables?.feedbackStatus === status
-                              ? <Spinner animation="border" size="sm" screenReaderText="Saving" />
-                              : label}
-                          </Button>
-                        ))}
-                      </div>
+                    <div className="d-flex" style={{ gap: '0.5rem' }}>
+                      {(
+                        [
+                          { status: 'approved', label: 'Approve', variant: 'brand' },
+                          { status: 'rejected', label: 'Reject', variant: 'outline-danger' },
+                        ] as const
+                      ).map(({ status, label, variant }) => (
+                        <Button
+                          key={status}
+                          variant={variant}
+                          onClick={() => handleFeedbackSubmit(status)}
+                          disabled={feedbackMut.isPending}
+                        >
+                          {feedbackMut.isPending && feedbackMut.variables?.feedbackStatus === status
+                            ? <Spinner animation="border" size="sm" screenReaderText="Saving" />
+                            : label}
+                        </Button>
+                      ))}
+                    </div>
 
-                      {feedbackMut.isError && (
-                        <div className="alert alert-danger mt-2 small">Failed to save feedback.</div>
-                      )}
-                    </>
-                  )
+                  </>
                 )}
               </Card.Section>
             </Card>

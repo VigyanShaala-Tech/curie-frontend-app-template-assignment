@@ -307,10 +307,8 @@
 
 .assignment-field textarea.assignment-field__textarea--auto {
   max-height: none;
-  overflow-x: hidden;
-  overflow-y: hidden;
+  overflow: hidden;
   resize: none;
-  field-sizing: content;
 }
 
 .assignment-field textarea.assignment-field__textarea--from-text {
@@ -512,8 +510,8 @@
 
 // Student field inputs stay dark on the light popup surface in a dark WebView.
 .tas-field-input::placeholder {
-  color: #9ca3af;
-  -webkit-text-fill-color: #9ca3af;
+  color: #9CA3AF;
+  -webkit-text-fill-color: #9CA3AF;
   opacity: 1;
 }
 
@@ -1357,7 +1355,7 @@
 .curie-edit-submit:disabled {
   background: #9CA3AF;
   color: #FFFFFF;
-  opacity: 0.7;
+  opacity: .7;
   cursor: not-allowed;
 }
 

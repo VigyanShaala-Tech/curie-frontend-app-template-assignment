@@ -7,6 +7,7 @@ import { buildAssignmentSteps } from '../utils/assignmentStructure';
 import type { AssignmentStep } from '../utils/assignmentStructure';
 import { applyTextCandidate } from '../utils/clampTextToField';
 import { resolveFieldLayout } from '../utils/fieldLayout';
+import { textFitsAtMinimumFont } from '../utils/textFitsInField';
 
 interface Props {
   template: Template;
@@ -39,15 +40,17 @@ const syncTextareaHeight = (el: HTMLTextAreaElement | null) => {
     return;
   }
   // Reset to auto so scrollHeight reflects wrapped content, then expand.
-  el.style.height = 'auto';
-  el.style.height = `${el.scrollHeight}px`;
+  const { style } = el;
+  style.height = 'auto';
+  style.height = `${el.scrollHeight}px`;
 };
 
-const AutoResizeTextarea: React.FC<React.TextareaHTMLAttributes<HTMLTextAreaElement>> = ({
-  value,
-  onInput,
-  ...rest
-}) => {
+interface AutoResizeTextareaProps extends React.TextareaHTMLAttributes<HTMLTextAreaElement> {
+  value?: React.TextareaHTMLAttributes<HTMLTextAreaElement>['value'];
+  onInput?: React.FormEventHandler<HTMLTextAreaElement>;
+}
+
+const AutoResizeTextarea = ({ value, onInput, ...rest }: AutoResizeTextareaProps) => {
   const ref = useRef<HTMLTextAreaElement>(null);
 
   useLayoutEffect(() => {
@@ -312,7 +315,7 @@ export const AssignmentForm: React.FC<Props> = ({
           template.image_width || 794,
           template.image_height || 1123,
         );
-        const result = applyTextCandidate(values[field.id] ?? '', next, layout);
+        const result = applyTextCandidate(values[field.id] ?? '', next, layout, textFitsAtMinimumFont);
         next = result.value;
         full = full || result.capacityFull;
       }

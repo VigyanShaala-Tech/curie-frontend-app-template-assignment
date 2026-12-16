@@ -9,10 +9,10 @@ export function buildAssignmentJumpToUrl(courseId: string, usageKey: string): st
 
 /** True when browser history can reliably return to a prior page. */
 export function canUseBrowserHistoryBack(): boolean {
-  if (window.history.length <= 1) return false;
+  if (window.history.length <= 1) { return false; }
 
   const navEntry = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
-  if (navEntry?.type === 'reload') return false;
+  if (navEntry?.type === 'reload') { return false; }
 
   return true;
 }
@@ -30,26 +30,22 @@ export interface NavigateBackOptions {
   extraHistoryEntries?: number;
 }
 
-/**
- * Leave the MFE for the LMS courseware assignment unit.
- * Prefer jump_to over history.back() so Back never re-enters Submission History
- * after assignment ↔ history in-app navigation (avoids a back-stack loop).
- */
+/** Use browser history unless returned through the MFE's submission history pages. */
 export function navigateBackToAssignment(
   mfeContext: MfeContext | null,
   options?: NavigateBackOptions,
 ): void {
   const steps = 1 + (options?.extraHistoryEntries ?? 0);
+  const returnedFromHistory = window.history.state?.usr?.fromSubmissionHistory === true;
+  if (!returnedFromHistory && canUseBrowserHistoryBack()) {
+    window.history.go(-steps);
+    return;
+  }
 
   if (hasJumpToContext(mfeContext)) {
     window.location.assign(
       buildAssignmentJumpToUrl(mfeContext.courseId.trim(), mfeContext.usageKey.trim()),
     );
-    return;
-  }
-
-  if (canUseBrowserHistoryBack()) {
-    window.history.go(-steps);
     return;
   }
 

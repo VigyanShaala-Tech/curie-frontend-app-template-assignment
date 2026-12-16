@@ -5,6 +5,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
+import { ASSIGNMENT_RETURN_FROM_HISTORY } from '../utils/studentSubmissionRoutes';
 import { useTasStore } from '../store/tasStore';
 import { submissionsApi } from '../services/api';
 import { loadOwnedSubmission } from '../services/ownedSubmission';
@@ -63,7 +64,7 @@ export const SubmissionHistoryPage: React.FC = () => {
           className="curie-mfe-back"
           onClick={() => navigate(
             `/submission/${encodeURIComponent(usageKey)}`,
-            { replace: true },
+            { replace: true, state: ASSIGNMENT_RETURN_FROM_HISTORY },
           )}
         >
           ← Back to assignment
